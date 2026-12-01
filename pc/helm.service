@@ -1,0 +1,12 @@
+[Unit]
+Description=Helm phone remote agent
+After=graphical-session.target plasma-workspace.target
+PartOf=graphical-session.target
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/helm/helm_agent.py run
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

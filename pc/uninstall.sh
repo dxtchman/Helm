@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Removes the Helm PC agent. Keeps ~/.config/helm unless you pass --purge.
+set -u
+systemctl --user disable --now helm.service 2>/dev/null
+rm -f ~/.config/systemd/user/helm.service ~/.local/bin/helm
+rm -rf ~/.local/share/helm
+systemctl --user daemon-reload
+if [[ "${1:-}" == "--purge" ]]; then rm -rf ~/.config/helm; fi
+if systemctl is-active --quiet firewalld; then
+  sudo firewall-cmd --permanent --remove-port=8765/tcp >/dev/null 2>&1 && sudo firewall-cmd --reload >/dev/null
+fi
+echo "Helm removed."

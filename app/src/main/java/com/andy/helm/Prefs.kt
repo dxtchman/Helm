@@ -1,0 +1,85 @@
+package com.andy.helm
+
+import android.content.Context
+import android.content.SharedPreferences
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/** Settings, kept in SharedPreferences and mirrored as Compose state. */
+object Prefs {
+    private lateinit var sp: SharedPreferences
+
+    var home by mutableStateOf("")
+        private set
+    var away by mutableStateOf("")
+        private set
+    var token by mutableStateOf("")
+        private set
+    var pcName by mutableStateOf("")
+        private set
+    var mac by mutableStateOf("")
+        private set
+    var sensitivity by mutableFloatStateOf(1.2f)
+        private set
+    var scrollSpeed by mutableFloatStateOf(1.0f)
+        private set
+    var naturalScroll by mutableStateOf(true)
+        private set
+    var haptics by mutableStateOf(true)
+        private set
+    var keepAwake by mutableStateOf(false)
+        private set
+    var quality by mutableIntStateOf(1)
+        private set
+    var touchMode by mutableStateOf(true)
+        private set
+
+    fun init(ctx: Context) {
+        sp = ctx.getSharedPreferences("helm", Context.MODE_PRIVATE)
+        home = sp.getString("home", "")!!
+        away = sp.getString("away", "")!!
+        token = sp.getString("token", "")!!
+        pcName = sp.getString("pcName", "")!!
+        mac = sp.getString("mac", "")!!
+        sensitivity = sp.getFloat("sensitivity", 1.2f)
+        scrollSpeed = sp.getFloat("scrollSpeed", 1.0f)
+        naturalScroll = sp.getBoolean("naturalScroll", true)
+        haptics = sp.getBoolean("haptics", true)
+        keepAwake = sp.getBoolean("keepAwake", false)
+        quality = sp.getInt("quality", 1)
+        touchMode = sp.getBoolean("touchMode", true)
+    }
+
+    val paired get() = token.isNotEmpty()
+
+    fun setAddresses(h: String, a: String) {
+        home = h.trim(); away = a.trim()
+        sp.edit().putString("home", home).putString("away", away).apply()
+    }
+
+    fun setPairing(t: String, name: String, m: String) {
+        token = t; pcName = name; if (m.isNotEmpty()) mac = m
+        sp.edit().putString("token", t).putString("pcName", name).putString("mac", mac).apply()
+    }
+
+    fun updateFromPc(name: String, m: String) {
+        if (name.isNotEmpty() && name != pcName) { pcName = name; sp.edit().putString("pcName", name).apply() }
+        if (m.isNotEmpty() && m != mac) { mac = m; sp.edit().putString("mac", m).apply() }
+    }
+
+    fun unpair() {
+        token = ""
+        sp.edit().remove("token").apply()
+    }
+
+    fun setSensitivity(v: Float) { sensitivity = v; sp.edit().putFloat("sensitivity", v).apply() }
+    fun setScrollSpeed(v: Float) { scrollSpeed = v; sp.edit().putFloat("scrollSpeed", v).apply() }
+    fun setNaturalScroll(v: Boolean) { naturalScroll = v; sp.edit().putBoolean("naturalScroll", v).apply() }
+    fun setHaptics(v: Boolean) { haptics = v; sp.edit().putBoolean("haptics", v).apply() }
+    fun setKeepAwake(v: Boolean) { keepAwake = v; sp.edit().putBoolean("keepAwake", v).apply() }
+    fun setQuality(v: Int) { quality = v; sp.edit().putInt("quality", v).apply() }
+    fun setTouchMode(v: Boolean) { touchMode = v; sp.edit().putBoolean("touchMode", v).apply() }
+}

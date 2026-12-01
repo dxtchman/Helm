@@ -1,0 +1,242 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.andy.helm.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.HighQuality
+import androidx.compose.material.icons.filled.Keyboard
+import androidx.compose.material.icons.filled.Mouse
+import androidx.compose.material.icons.filled.TouchApp
+import androidx.compose.material.icons.filled.ZoomOutMap
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.andy.helm.Helm
+import com.andy.helm.Prefs
+import com.andy.helm.Status
+import kotlin.math.min
+
+@Composable
+fun ScreenTab() {
+    val frame by Helm.frame.collectAsState()
+    val error by Helm.screenError.collectAsState()
+    val conn by Helm.state.collectAsState()
+    val haptic = LocalHapticFeedback.current
+    var zoom by remember { mutableFloatStateOf(1f) }
+    var pan by remember { mutableStateOf(Offset.Zero) }
+    var box by remember { mutableStateOf(IntSize.Zero) }
+    var showKeys by remember { mutableStateOf(false) }
+    var qualityMenu by remember { mutableStateOf(false) }
+    val bmp by rememberUpdatedState(frame)
+
+    DisposableEffect(Prefs.quality) {
+        Helm.screen(true)
+        onDispose { Helm.screen(false) }
+    }
+
+    fun clampPan(p: Offset, z: Float): Offset {
+        val mx = (z - 1f) * box.width / 2f
+        val my = (z - 1f) * box.height / 2f
+        return Offset(p.x.coerceIn(-mx, mx), p.y.coerceIn(-my, my))
+    }
+
+    /** Converts a touch point to 0..1 coordinates on the PC screen, or null outside it. */
+    fun toNorm(p: Offset): Offset? {
+        val b = bmp ?: return null
+        if (box.width == 0) return null
+        val center = Offset(box.width / 2f, box.height / 2f)
+        val q = center + (p - pan - center) / zoom
+        val s0 = min(box.width.toFloat() / b.width, box.height.toFloat() / b.height)
+        val w = b.width * s0
+        val h = b.height * s0
+        val ox = (box.width - w) / 2f
+        val oy = (box.height - h) / 2f
+        val nx = (q.x - ox) / w
+        val ny = (q.y - oy) / h
+        if (nx < -0.02f || nx > 1.02f || ny < -0.02f || ny > 1.02f) return null
+        return Offset(nx.coerceIn(0f, 1f), ny.coerceIn(0f, 1f))
+    }
+
+    val handler = remember {
+        object : TouchHandler {
+            var dragDown = false
+
+            override fun onTap(pos: Offset, fingers: Int) {
+                if (Prefs.touchMode && fingers == 1) {
+                    toNorm(pos)?.let { Helm.moveAbs(it.x, it.y); Helm.button("left") }
+                } else {
+                    Helm.button(when (fingers) { 1 -> "left"; 2 -> "right"; else -> "middle" })
+                }
+                haptic.tick()
+            }
+
+            override fun onLongPress(pos: Offset) {
+                if (Prefs.touchMode) toNorm(pos)?.let { Helm.moveAbs(it.x, it.y) }
+                Helm.button("right")
+                haptic.thunk()
+            }
+
+            override fun onDragStart(pos: Offset, fingers: Int, held: Boolean) {
+                if (fingers != 1) return
+                if (Prefs.touchMode) {
+                    toNorm(pos)?.let { Helm.moveAbs(it.x, it.y); Helm.button("left", "down"); dragDown = true }
+                } else if (held) {
+                    Helm.button("left", "down"); dragDown = true
+                }
+            }
+
+            override fun onDrag(delta: Offset, fingers: Int, pos: Offset, held: Boolean) {
+                if (fingers == 1) {
+                    if (Prefs.touchMode) {
+                        toNorm(pos)?.let { Helm.moveAbs(it.x, it.y) }
+                    } else {
+                        val f = Prefs.sensitivity * 1.5f / zoom
+                        Helm.move(delta.x * f, delta.y * f)
+                    }
+                } else if (zoom > 1.01f) {
+                    pan = clampPan(pan + delta, zoom)
+                } else {
+                    val s = Prefs.scrollSpeed * 0.6f * (if (Prefs.naturalScroll) -1f else 1f)
+                    Helm.scroll(delta.x * s, delta.y * s)
+                }
+            }
+
+            override fun onPinch(zoomBy: Float, centroid: Offset) {
+                val nz = (zoom * zoomBy).coerceIn(1f, 5f)
+                val center = Offset(box.width / 2f, box.height / 2f)
+                val c = centroid - center
+                pan = clampPan(c - (c - pan) * (nz / zoom), nz)
+                zoom = nz
+            }
+
+            override fun onDragEnd(fingers: Int, held: Boolean, total: Offset) {
+                if (dragDown) { Helm.button("left", "up"); dragDown = false }
+                if (fingers >= 2 && zoom <= 1.01f) Helm.scroll(0f, 0f, true)
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().imePadding()) {
+        Box(
+            Modifier.weight(1f).fillMaxWidth().background(Color.Black)
+                .onSizeChanged { box = it }
+                .touchGestures(handler)
+        ) {
+            val f = frame
+            if (f != null) {
+                Image(
+                    f, "PC screen", contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium,
+                    modifier = Modifier.fillMaxSize().graphicsLayer {
+                        scaleX = zoom; scaleY = zoom; translationX = pan.x; translationY = pan.y
+                    }
+                )
+            } else {
+                Column(
+                    Modifier.align(Alignment.Center).padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (error == null && conn.status == Status.Connected) CircularProgressIndicator()
+                    Text(
+                        when {
+                            conn.status != Status.Connected -> "Not connected to your PC"
+                            error != null -> "Screen sharing stopped: $error"
+                            else -> "Waiting for the PC screen…\nIf this is the first time, approve the request on the PC."
+                        },
+                        color = Muted, textAlign = TextAlign.Center
+                    )
+                    if (error != null) Button(onClick = { Helm.screen(true) }) { Text("Try again") }
+                }
+            }
+
+            // toolbar
+            Surface(
+                color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+            ) {
+                Row {
+                    IconButton(onClick = { Prefs.setTouchMode(!Prefs.touchMode) }) {
+                        Icon(if (Prefs.touchMode) Icons.Filled.TouchApp else Icons.Filled.Mouse,
+                            if (Prefs.touchMode) "Touch mode" else "Trackpad mode", tint = Color.White)
+                    }
+                    if (zoom > 1.01f) IconButton(onClick = { zoom = 1f; pan = Offset.Zero }) {
+                        Icon(Icons.Filled.ZoomOutMap, "Reset zoom", tint = Color.White)
+                    }
+                    IconButton(onClick = { showKeys = !showKeys }) {
+                        Icon(Icons.Filled.Keyboard, "Keyboard", tint = if (showKeys) Accent else Color.White)
+                    }
+                    Box {
+                        IconButton(onClick = { qualityMenu = true }) {
+                            Icon(Icons.Filled.HighQuality, "Quality", tint = Color.White)
+                        }
+                        DropdownMenu(qualityMenu, { qualityMenu = false }) {
+                            listOf("Low (saves data)", "Medium", "High").forEachIndexed { i, label ->
+                                DropdownMenuItem(
+                                    text = { Text(if (Prefs.quality == i) "✓ $label" else label) },
+                                    onClick = { Prefs.setQuality(i); qualityMenu = false })
+                            }
+                        }
+                    }
+                    IconButton(onClick = { Ui.fullscreen = !Ui.fullscreen }) {
+                        Icon(if (Ui.fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                            "Fullscreen", tint = Color.White)
+                    }
+                }
+            }
+            Text(
+                if (Prefs.touchMode) "Touch: tap = click, hold = right-click, drag = drag" else "Trackpad mode",
+                color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+            )
+        }
+        if (showKeys) {
+            KeyInput(Modifier.padding(8.dp), autoFocus = true)
+        }
+    }
+}
+
+object Ui {
+    var fullscreen by mutableStateOf(false)
+}
