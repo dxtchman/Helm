@@ -197,7 +197,7 @@ fun ScreenTab() {
                 modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
             ) {
                 Row {
-                    IconButton(onClick = { Prefs.setTouchMode(!Prefs.touchMode) }) {
+                    IconButton(onClick = { Prefs.saveTouchMode(!Prefs.touchMode) }) {
                         Icon(if (Prefs.touchMode) Icons.Filled.TouchApp else Icons.Filled.Mouse,
                             if (Prefs.touchMode) "Touch mode" else "Trackpad mode", tint = Color.White)
                     }
@@ -215,7 +215,7 @@ fun ScreenTab() {
                             listOf("Low (saves data)", "Medium", "High").forEachIndexed { i, label ->
                                 DropdownMenuItem(
                                     text = { Text(if (Prefs.quality == i) "✓ $label" else label) },
-                                    onClick = { Prefs.setQuality(i); qualityMenu = false })
+                                    onClick = { Prefs.saveQuality(i); qualityMenu = false })
                             }
                         }
                     }

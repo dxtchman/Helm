@@ -93,19 +93,19 @@ fun SettingsScreen(toast: (String) -> Unit) {
         Surface(color = Card, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp)) {
                 Text("Pointer speed: ${String.format(Locale.US, "%.1f", Prefs.sensitivity)}×")
-                Slider(Prefs.sensitivity, { Prefs.setSensitivity(it) }, valueRange = 0.4f..3f)
+                Slider(Prefs.sensitivity, { Prefs.saveSensitivity(it) }, valueRange = 0.4f..3f)
                 Text("Scroll speed: ${String.format(Locale.US, "%.1f", Prefs.scrollSpeed)}×")
-                Slider(Prefs.scrollSpeed, { Prefs.setScrollSpeed(it) }, valueRange = 0.3f..3f)
-                ToggleRow("Natural scrolling", "Content follows your fingers, like on the phone", Prefs.naturalScroll) { Prefs.setNaturalScroll(it) }
-                ToggleRow("Vibrate on clicks", null, Prefs.haptics) { Prefs.setHaptics(it) }
-                ToggleRow("Keep phone screen on", "While Helm is open", Prefs.keepAwake) { Prefs.setKeepAwake(it) }
+                Slider(Prefs.scrollSpeed, { Prefs.saveScrollSpeed(it) }, valueRange = 0.3f..3f)
+                ToggleRow("Natural scrolling", "Content follows your fingers, like on the phone", Prefs.naturalScroll) { Prefs.saveNaturalScroll(it) }
+                ToggleRow("Vibrate on clicks", null, Prefs.haptics) { Prefs.saveHaptics(it) }
+                ToggleRow("Keep phone screen on", "While Helm is open", Prefs.keepAwake) { Prefs.saveKeepAwake(it) }
             }
         }
 
         SectionTitle("Screen view quality")
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
             listOf("Low", "Medium", "High").forEachIndexed { i, label ->
-                SegmentedButton(Prefs.quality == i, { Prefs.setQuality(i) }, SegmentedButtonDefaults.itemShape(i, 3)) {
+                SegmentedButton(Prefs.quality == i, { Prefs.saveQuality(i) }, SegmentedButtonDefaults.itemShape(i, 3)) {
                     Text(label)
                 }
             }

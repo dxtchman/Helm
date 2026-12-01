@@ -75,11 +75,11 @@ object Prefs {
         sp.edit().remove("token").apply()
     }
 
-    fun setSensitivity(v: Float) { sensitivity = v; sp.edit().putFloat("sensitivity", v).apply() }
-    fun setScrollSpeed(v: Float) { scrollSpeed = v; sp.edit().putFloat("scrollSpeed", v).apply() }
-    fun setNaturalScroll(v: Boolean) { naturalScroll = v; sp.edit().putBoolean("naturalScroll", v).apply() }
-    fun setHaptics(v: Boolean) { haptics = v; sp.edit().putBoolean("haptics", v).apply() }
-    fun setKeepAwake(v: Boolean) { keepAwake = v; sp.edit().putBoolean("keepAwake", v).apply() }
-    fun setQuality(v: Int) { quality = v; sp.edit().putInt("quality", v).apply() }
-    fun setTouchMode(v: Boolean) { touchMode = v; sp.edit().putBoolean("touchMode", v).apply() }
+    fun saveSensitivity(v: Float) { sensitivity = v; sp.edit().putFloat("sensitivity", v).apply() }
+    fun saveScrollSpeed(v: Float) { scrollSpeed = v; sp.edit().putFloat("scrollSpeed", v).apply() }
+    fun saveNaturalScroll(v: Boolean) { naturalScroll = v; sp.edit().putBoolean("naturalScroll", v).apply() }
+    fun saveHaptics(v: Boolean) { haptics = v; sp.edit().putBoolean("haptics", v).apply() }
+    fun saveKeepAwake(v: Boolean) { keepAwake = v; sp.edit().putBoolean("keepAwake", v).apply() }
+    fun saveQuality(v: Int) { quality = v; sp.edit().putInt("quality", v).apply() }
+    fun saveTouchMode(v: Boolean) { touchMode = v; sp.edit().putBoolean("touchMode", v).apply() }
 }
