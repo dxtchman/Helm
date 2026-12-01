@@ -11,7 +11,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
@@ -163,7 +165,8 @@ class MainActivity : ComponentActivity() {
                 }
             }
         ) { pad ->
-            Box(Modifier.fillMaxSize().padding(if (full) androidx.compose.foundation.layout.PaddingValues(0.dp) else pad)) {
+            val used = if (full) PaddingValues(0.dp) else pad
+            Box(Modifier.fillMaxSize().padding(used).consumeWindowInsets(used)) {
                 if (settings) {
                     SettingsScreen(toast)
                 } else when (tab) {

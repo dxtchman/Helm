@@ -12,7 +12,7 @@ It has two parts:
 Open a terminal on the PC and run:
 
 ```sh
-curl -L https://github.com/dxtchman/helm/releases/latest/download/helm-pc.tar.gz | tar xz && ./helm-pc/install.sh
+curl -L https://github.com/dxtchman/Helm/releases/latest/download/helm-pc.tar.gz | tar xz && ./helm-pc/install.sh
 ```
 
 The installer:
@@ -25,7 +25,7 @@ The installer:
 
 ## 2. Install on the phone
 
-Download `helm.apk` from the [latest release](https://github.com/dxtchman/helm/releases/latest) and install it. Open Helm → Settings, enter the home address and the code, then tap **Pair**. Your phone has to be on the same Wi-Fi to pair.
+Download `helm.apk` from the [latest release](https://github.com/dxtchman/Helm/releases/latest) and install it. Open Helm → Settings, enter the home address and the code, then tap **Pair**. Your phone has to be on the same Wi-Fi to pair.
 
 ## 3. Use it away from home (through your VPS)
 

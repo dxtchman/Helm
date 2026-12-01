@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -132,7 +133,7 @@ fun ControlScreen() {
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(horizontal = 12.dp)) {
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         Box(
             Modifier.weight(1f).fillMaxWidth()
                 .background(Card, RoundedCornerShape(20.dp))
@@ -287,7 +288,7 @@ fun KeyInput(modifier: Modifier = Modifier, autoFocus: Boolean = false) {
             placeholder = { Text("Type here to type on the PC") },
             singleLine = true,
             keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None, autoCorrect = false, imeAction = ImeAction.Send
+                capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false, imeAction = ImeAction.Send
             ),
             keyboardActions = KeyboardActions(onSend = { sendKey("Return"); tf = TextFieldValue("") }),
             trailingIcon = {

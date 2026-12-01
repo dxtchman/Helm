@@ -643,7 +643,7 @@ class Apps:
             return self._cache
         Gio = self.g.Gio
         out = []
-        for app in Gio.DesktopAppInfo.get_all():
+        for app in Gio.AppInfo.get_all():
             try:
                 if not app.should_show():
                     continue
@@ -976,7 +976,14 @@ class Client:
             if d.get("on"):
                 self.screen_on = True
                 self.inflight = 0
-                await a.screen.subscribe(self, d)
+                try:
+                    await a.screen.subscribe(self, d)
+                except Exception as e:
+                    log.warning("screen failed: %s", e)
+                    self.screen_on = False
+                    a.screen.unsubscribe(self)
+                    await self._send({"t": "screen_error", "msg": str(e)})
+                    return
                 if a.screen.size[0]:
                     await self._send({"t": "screeninfo", "w": a.screen.size[0], "h": a.screen.size[1]})
             else:
@@ -1272,8 +1279,9 @@ def cmd_pair():
     print(f"  Pairing code:  {code[:3]} {code[3:]}\n")
     print("  In the app: Settings > Pair with PC. The code works for 5 minutes,")
     print("  and your phone must be on the same Wi-Fi as this PC.\n")
+    deadline = time.time() + 300
     try:
-        while time.time() < json.loads(PAIR_FILE.read_text()).get("expires", 0):
+        while time.time() < deadline:
             time.sleep(1)
             data = json.loads(PAIR_FILE.read_text())
             if "paired" in data:
@@ -1282,7 +1290,7 @@ def cmd_pair():
                 return
         print("  Code expired. Run `helm pair` again.")
     except (OSError, ValueError):
-        print("  Code cancelled. Run `helm pair` again.")
+        print("  Code cancelled (too many wrong tries?). Run `helm pair` again.")
     except KeyboardInterrupt:
         pass
     PAIR_FILE.unlink(missing_ok=True)
