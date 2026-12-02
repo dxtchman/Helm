@@ -378,11 +378,16 @@ class Screen:
         node = portal.stream[0]
         s = self.settings
         w = max(320, min(3840, s["w"]))
+        sw, sh = portal.stream[1] or 1920, portal.stream[2] or 1080
+        w = min(w, sw) // 2 * 2
+        # Fix both sides: KWin's PipeWire caps make videoscale overflow when it
+        # has to work out the height itself.
+        h = max(2, round(w * sh / sw) // 2 * 2)
         q = max(10, min(95, s["q"]))
         fps = max(2, min(60, s["fps"]))
         desc = (f"pipewiresrc fd={fd} path={node} always-copy=true do-timestamp=true keepalive-time=500 "
                 f"! videorate drop-only=true max-rate={fps} ! videoconvert ! videoscale "
-                f"! video/x-raw,width={w},pixel-aspect-ratio=1/1 ! jpegenc quality={q} "
+                f"! video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! jpegenc quality={q} "
                 f"! appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false")
         log.info("screen pipeline: %s", desc)
         pipe = Gst.parse_launch(desc)
@@ -1190,6 +1195,34 @@ class Agent:
         except PortalError as e:
             return web.json_response({"ok": False, "error": str(e)})
 
+    async def local_snapshot(self, _request):
+        """Grab one frame from the live screen (local socket only)."""
+        from aiohttp import web
+
+        class Probe:
+            def __init__(self):
+                self.frame_event = asyncio.Event()
+                self.err = ""
+
+            def send_soon(self, obj):
+                if obj.get("t") == "screen_error":
+                    self.err = obj.get("msg", "error")
+                    self.frame_event.set()
+
+        probe = Probe()
+        frame = None
+        try:
+            await self.screen.subscribe(probe, {})
+            await asyncio.wait_for(probe.frame_event.wait(), 10)
+            frame = None if probe.err else self.screen.frame
+        except (PortalError, asyncio.TimeoutError) as e:
+            probe.err = probe.err or str(e) or "no frame within 10 s"
+        finally:
+            self.screen.unsubscribe(probe)
+        if probe.err or not frame:
+            return web.json_response({"ok": False, "error": probe.err or "no frame"}, status=500)
+        return web.Response(body=frame, content_type="image/jpeg")
+
     async def local_reset(self, _request):
         from aiohttp import web
         self.screen.stop()
@@ -1217,6 +1250,7 @@ async def serve():
     local.router.add_get("/status", agent.local_status)
     local.router.add_post("/approve", agent.local_approve)
     local.router.add_post("/reset", agent.local_reset)
+    local.router.add_get("/snapshot", agent.local_snapshot)
     lrunner = web.AppRunner(local)
     await lrunner.setup()
     SOCK.unlink(missing_ok=True)
