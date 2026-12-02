@@ -5,6 +5,7 @@ package com.andy.helm.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.ui.platform.LocalConfiguration
