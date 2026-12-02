@@ -2,5 +2,8 @@
 <resources>
     <string name="w_media_desc">What\'s playing on your PC, with playback and volume buttons</string>
     <string name="w_actions_desc">Wake, lock, play/pause, mute and the live screen in one tap</string>
-    <string name="w_status_desc">Is your PC online, plus CPU, RAM, GPU and temperature</string>
+    <string name="w_status_desc">Online or offline, with CPU, RAM, GPU and VRAM bars and temperatures</string>
+    <string name="w_screen_desc">A snapshot of your PC screen. Tap to refresh or open the live view</string>
+    <string name="w_power_desc">Wake, lock, sleep, restart or shut down the PC (asks first)</string>
+    <string name="w_commands_desc">Your own buttons from the PC\'s Helm config</string>
 </resources>

@@ -169,11 +169,11 @@ fun Touchpad(modifier: Modifier, compact: Boolean = false) {
 }
 
 @Composable
-fun MouseButtons(modifier: Modifier) {
-    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        MouseButton("Left", "left", Modifier.weight(1f))
-        MouseButton("Middle", "middle", Modifier.weight(0.5f))
-        MouseButton("Right", "right", Modifier.weight(1f))
+fun MouseButtons(modifier: Modifier, compact: Boolean = false) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 8.dp)) {
+        MouseButton(if (compact) "L" else "Left", "left", Modifier.weight(1f))
+        MouseButton(if (compact) "M" else "Middle", "middle", Modifier.weight(if (compact) 0.7f else 0.5f))
+        MouseButton(if (compact) "R" else "Right", "right", Modifier.weight(1f))
     }
 }
 
@@ -194,7 +194,7 @@ fun MouseButton(label: String, button: String, modifier: Modifier) {
             })
         }
     ) {
-        Box(contentAlignment = Alignment.Center) { Text(label, color = Muted, fontWeight = FontWeight.Medium) }
+        Box(contentAlignment = Alignment.Center) { Text(label, color = Muted, fontWeight = FontWeight.Medium, maxLines = 1) }
     }
 }
 

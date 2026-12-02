@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/w_bg"
+    android:orientation="vertical"
+    android:padding="12dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:src="@drawable/w_helm"
+            android:contentDescription="@null" />
+        <TextView
+            android:id="@+id/head"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:letterSpacing="0.08"
+            android:text="Screen"
+            android:textAllCaps="true"
+            android:textColor="#FF9A9BA8"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/when"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textColor="#FF9A9BA8"
+            android:textSize="10sp" />
+        <ImageView
+            android:id="@+id/refresh"
+            android:layout_width="28dp"
+            android:layout_height="22dp"
+            android:paddingStart="8dp"
+            android:alpha="0.75"
+            android:src="@drawable/w_refresh"
+            android:contentDescription="Refresh" />
+        <ImageView
+            android:id="@+id/open"
+            android:layout_width="28dp"
+            android:layout_height="22dp"
+            android:paddingStart="8dp"
+            android:alpha="0.75"
+            android:src="@drawable/w_open"
+            android:contentDescription="Open live screen" />
+    </LinearLayout>
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/w_screen_bg">
+        <ImageView
+            android:id="@+id/shot"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:clipToOutline="true"
+            android:scaleType="fitCenter"
+            android:contentDescription="PC screen" />
+        <TextView
+            android:id="@+id/msg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:gravity="center"
+            android:padding="12dp"
+            android:text="Tap ↻ to see your PC screen"
+            android:textColor="#FF9A9BA8"
+            android:textSize="12sp" />
+    </FrameLayout>
+</LinearLayout>

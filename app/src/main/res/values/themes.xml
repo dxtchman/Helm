@@ -5,4 +5,8 @@
         <item name="android:statusBarColor">#0E0F13</item>
         <item name="android:navigationBarColor">#0E0F13</item>
     </style>
+    <style name="Theme.Helm.Dialog" parent="android:Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">true</item>
+    </style>
 </resources>

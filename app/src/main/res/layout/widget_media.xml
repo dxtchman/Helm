@@ -5,74 +5,96 @@
     android:layout_height="match_parent"
     android:background="@drawable/w_bg"
     android:orientation="vertical"
-    android:padding="12dp">
-
+    android:padding="14dp">
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+        <ImageView
+            android:layout_width="16dp"
+            android:layout_height="16dp"
+            android:src="@drawable/w_helm"
+            android:contentDescription="@null" />
+        <TextView
+            android:id="@+id/head"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:layout_marginStart="6dp"
+            android:ellipsize="end"
+            android:maxLines="1"
+            android:letterSpacing="0.08"
+            android:text="Now playing"
+            android:textAllCaps="true"
+            android:textColor="#FF9A9BA8"
+            android:textSize="10sp"
+            android:textStyle="bold" />
+        <TextView
+            android:id="@+id/sub"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:maxLines="1"
+            android:textColor="#FF8B7CFF"
+            android:textSize="10sp" />
+    </LinearLayout>
     <LinearLayout
         android:id="@+id/info"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
+        android:layout_marginTop="8dp"
         android:gravity="center_vertical"
         android:orientation="horizontal">
-
         <ImageView
             android:id="@+id/art"
-            android:layout_width="56dp"
-            android:layout_height="56dp"
+            android:layout_width="64dp"
+            android:layout_height="64dp"
             android:background="@drawable/w_art_bg"
             android:clipToOutline="true"
             android:scaleType="centerCrop"
+            android:padding="0dp"
             android:src="@drawable/w_note"
             android:contentDescription="Album art" />
-
         <LinearLayout
             android:layout_width="0dp"
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:layout_marginStart="12dp"
             android:orientation="vertical">
-
             <TextView
                 android:id="@+id/title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:text="Nothing playing"
                 android:textColor="#FFFFFFFF"
-                android:textSize="15sp"
+                android:textSize="16sp"
                 android:textStyle="bold" />
-
             <TextView
                 android:id="@+id/artist"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
                 android:ellipsize="end"
                 android:maxLines="1"
                 android:text="Tap to refresh"
                 android:textColor="#FF9A9BA8"
                 android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/sub"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:textColor="#FF8B7CFF"
-                android:textSize="11sp" />
         </LinearLayout>
     </LinearLayout>
-
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp"
+        android:gravity="center"
         android:orientation="horizontal">
         <ImageButton
             android:id="@+id/vol_down"
-            android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="44dp"
+            android:layout_width="0dp"
+        android:layout_weight="1"
+            android:layout_height="42dp"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/w_btn"
             android:src="@drawable/w_vol_down"
@@ -80,8 +102,9 @@
             android:contentDescription="Volume down" />
         <ImageButton
             android:id="@+id/prev"
-            android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="44dp"
+            android:layout_width="0dp"
+        android:layout_weight="1"
+            android:layout_height="42dp"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/w_btn"
             android:src="@drawable/w_prev"
@@ -89,17 +112,18 @@
             android:contentDescription="Previous" />
         <ImageButton
             android:id="@+id/play"
-            android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="44dp"
+            android:layout_width="46dp"
+            android:layout_height="46dp"
             android:layout_marginHorizontal="3dp"
-            android:background="@drawable/w_btn"
+            android:background="@drawable/w_btn_accent"
             android:src="@drawable/w_play"
             android:scaleType="center"
             android:contentDescription="Play or pause" />
         <ImageButton
             android:id="@+id/next"
-            android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="44dp"
+            android:layout_width="0dp"
+        android:layout_weight="1"
+            android:layout_height="42dp"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/w_btn"
             android:src="@drawable/w_next"
@@ -107,8 +131,9 @@
             android:contentDescription="Next" />
         <ImageButton
             android:id="@+id/vol_up"
-            android:layout_width="0dp" android:layout_weight="1"
-            android:layout_height="44dp"
+            android:layout_width="0dp"
+        android:layout_weight="1"
+            android:layout_height="42dp"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/w_btn"
             android:src="@drawable/w_vol_up"

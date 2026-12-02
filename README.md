@@ -68,11 +68,14 @@ Then in the app, set **Away address** to `https://helm.yourdomain.com`. The app 
 
 Long-press your home screen → Widgets → Helm:
 
-- **PC media**: what's playing, with previous / play-pause / next and volume buttons. Tap the text to refresh, the art to open Helm.
-- **PC quick actions**: Wake (Wake-on-LAN, home Wi-Fi only), Lock, Play/Pause, Mute, and Screen (opens the live view).
-- **PC status**: online or offline, CPU, RAM, GPU load and temperature, uptime. Tap ↻ to check now.
+- **PC status**: online or offline, with bars for CPU, RAM, GPU and VRAM, plus temperatures and uptime. Tap ↻ to check now, tap the bars to open the System tab.
+- **PC now playing**: album art, title and artist, with previous / play-pause / next and volume buttons. Tap the text to refresh, the art to open Helm.
+- **PC screen peek**: a snapshot of your PC screen. Tap ↻ for a new one, tap the picture to open the live view.
+- **PC quick actions**: Wake, Lock, Play/Pause, Mute, and Screen.
+- **PC power**: Wake, Lock, Sleep, Restart and Shut down. Sleep, Restart and Shut down ask first.
+- **PC: my buttons**: up to six of your own buttons (see below). Commands with `"wait": true` show their output.
 
-Widgets make their own short connection, so they work with the app closed: the home address on Wi-Fi, the away address otherwise. They refresh every 30 minutes, when you tap them, and when you leave the app.
+Wake uses Wake-on-LAN, so it only works on your home Wi-Fi. Widgets make their own short connection, so they work with the app closed: the home address on Wi-Fi, the away address otherwise. They refresh every 30 minutes, when you tap them, and when you leave the app. Screen peek needs the PC agent from the same release.
 
 ## Commands
 

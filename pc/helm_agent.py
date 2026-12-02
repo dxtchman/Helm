@@ -994,6 +994,9 @@ class Client:
             else:
                 self.screen_on = False
                 a.screen.unsubscribe(self)
+        elif t == "snap":
+            frame = await a.grab_frame()
+            await self._send({"t": "snap", "jpg": base64.b64encode(frame).decode()})
         elif t == "ack":
             self.inflight = max(0, self.inflight - 1)
             self.ack_event.set()
@@ -1195,9 +1198,8 @@ class Agent:
         except PortalError as e:
             return web.json_response({"ok": False, "error": str(e)})
 
-    async def local_snapshot(self, _request):
-        """Grab one frame from the live screen (local socket only)."""
-        from aiohttp import web
+    async def grab_frame(self, timeout=10):
+        """One JPEG of the live screen (reuses the running stream if a phone is watching)."""
 
         class Probe:
             def __init__(self):
@@ -1210,17 +1212,26 @@ class Agent:
                     self.frame_event.set()
 
         probe = Probe()
-        frame = None
         try:
             await self.screen.subscribe(probe, {})
-            await asyncio.wait_for(probe.frame_event.wait(), 10)
-            frame = None if probe.err else self.screen.frame
-        except (PortalError, asyncio.TimeoutError) as e:
-            probe.err = probe.err or str(e) or "no frame within 10 s"
+            await asyncio.wait_for(probe.frame_event.wait(), timeout)
+            if probe.err:
+                raise PortalError(probe.err)
+            if not self.screen.frame:
+                raise PortalError("no frame")
+            return self.screen.frame
+        except asyncio.TimeoutError:
+            raise PortalError(f"no screen frame within {timeout} s") from None
         finally:
             self.screen.unsubscribe(probe)
-        if probe.err or not frame:
-            return web.json_response({"ok": False, "error": probe.err or "no frame"}, status=500)
+
+    async def local_snapshot(self, _request):
+        """Grab one frame from the live screen (local socket only)."""
+        from aiohttp import web
+        try:
+            frame = await self.grab_frame()
+        except PortalError as e:
+            return web.json_response({"ok": False, "error": str(e)}, status=500)
         return web.Response(body=frame, content_type="image/jpeg")
 
     async def local_reset(self, _request):

@@ -19,11 +19,13 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:src="@drawable/w_power"
-                android:contentDescription="Wake" />
+                android:tint="#FFFFFFFF"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
                 android:text="Wake"
                 android:textColor="#FFD8D9E0"
                 android:textSize="11sp" />
@@ -41,11 +43,13 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:src="@drawable/w_lock"
-                android:contentDescription="Lock" />
+                android:tint="#FFFFFFFF"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
                 android:text="Lock"
                 android:textColor="#FFD8D9E0"
                 android:textSize="11sp" />
@@ -63,11 +67,13 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:src="@drawable/w_play"
-                android:contentDescription="Play" />
+                android:tint="#FFFFFFFF"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
                 android:text="Play"
                 android:textColor="#FFD8D9E0"
                 android:textSize="11sp" />
@@ -85,11 +91,13 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:src="@drawable/w_mute"
-                android:contentDescription="Mute" />
+                android:tint="#FFFFFFFF"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
                 android:text="Mute"
                 android:textColor="#FFD8D9E0"
                 android:textSize="11sp" />
@@ -107,11 +115,13 @@
                 android:layout_width="22dp"
                 android:layout_height="22dp"
                 android:src="@drawable/w_screen"
-                android:contentDescription="Screen" />
+                android:tint="#FFFFFFFF"
+                android:contentDescription="@null" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="2dp"
+                android:layout_marginTop="3dp"
+                android:maxLines="1"
                 android:text="Screen"
                 android:textColor="#FFD8D9E0"
                 android:textSize="11sp" />

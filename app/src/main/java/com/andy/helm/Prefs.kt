@@ -58,6 +58,13 @@ object Prefs {
 
     val paired get() = token.isNotEmpty()
 
+    /** The PC's own buttons (JSON array of {id, name, icon}), for the widget. */
+    val commandsJson: String get() = sp.getString("commands", "[]")!!
+
+    fun saveCommands(json: String) {
+        if (json != commandsJson) sp.edit().putString("commands", json).apply()
+    }
+
     fun setAddresses(h: String, a: String) {
         home = h.trim(); away = a.trim()
         sp.edit().putString("home", home).putString("away", away).apply()

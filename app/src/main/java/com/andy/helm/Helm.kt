@@ -150,6 +150,7 @@ object Helm {
                     }
                     "ok" -> {
                         Prefs.updateFromPc(m.optString("name"), m.optString("mac"))
+                        m.optJSONArray("commands")?.let { Prefs.saveCommands(it.toString()) }
                         commands.value = m.optJSONArray("commands").objects().map {
                             PcCommand(it.optString("id"), it.optString("name"), it.optString("icon"))
                         }

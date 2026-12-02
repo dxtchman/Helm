@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalMaterial3Api::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.andy.helm.ui
 
@@ -10,6 +10,8 @@ import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.material.icons.filled.VerticalSplit
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,8 +172,13 @@ fun ScreenTab() {
     val aspect = frame?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (16f / 9f)
 
     @Composable
-    fun Toolbar(modifier: Modifier, tint: Color) {
-        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+    fun Toolbar(modifier: Modifier, tint: Color, wrap: Boolean = false) {
+        @Composable
+        fun Bar(content: @Composable () -> Unit) {
+            if (wrap) FlowRow(modifier, horizontalArrangement = Arrangement.SpaceEvenly) { content() }
+            else Row(modifier, verticalAlignment = Alignment.CenterVertically) { content() }
+        }
+        Bar {
             val b = Modifier.size(42.dp)
             IconButton(onClick = { Prefs.saveTouchMode(!Prefs.touchMode) }, b) {
                 Icon(if (Prefs.touchMode) Icons.Filled.TouchApp else Icons.Filled.Mouse,
@@ -235,6 +242,18 @@ fun ScreenTab() {
                     if (error != null) Button(onClick = { Helm.screen(true) }) { Text("Try again") }
                 }
             }
+            if (zoom > 1.01f) {
+                Surface(
+                    onClick = { zoom = 1f; pan = Offset.Zero },
+                    color = Color.Black.copy(alpha = 0.6f), shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.align(Alignment.TopStart).padding(8.dp)
+                ) {
+                    Row(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Filled.ZoomOutMap, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text("  %.1f× · tap to fit".format(zoom), color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
             if (overlay) {
                 Surface(
                     color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp),
@@ -256,16 +275,16 @@ fun ScreenTab() {
         }
 
         landscape -> Row(Modifier.fillMaxSize().imePadding()) {
+            ScreenArea(Modifier.weight(0.77f).fillMaxHeight(), overlay = false)
             Column(
-                Modifier.fillMaxHeight().weight(0.32f).padding(8.dp),
+                Modifier.fillMaxHeight().weight(0.23f).padding(6.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Toolbar(Modifier.fillMaxWidth(), Muted)
+                Toolbar(Modifier.fillMaxWidth(), Muted, wrap = true)
                 Touchpad(Modifier.weight(1f).fillMaxWidth(), compact = true)
-                MouseButtons(Modifier.fillMaxWidth().height(44.dp))
+                MouseButtons(Modifier.fillMaxWidth().height(40.dp), compact = true)
                 if (showKeys) KeyInput(autoFocus = true)
             }
-            ScreenArea(Modifier.weight(0.68f).fillMaxHeight(), overlay = false)
         }
 
         else -> Column(Modifier.fillMaxSize().imePadding()) {
