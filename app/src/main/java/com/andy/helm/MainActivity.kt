@@ -2,6 +2,7 @@
 
 package com.andy.helm
 
+import android.content.Intent
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -69,11 +70,32 @@ import com.andy.helm.ui.Warn
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    companion object {
+        const val EXTRA_TAB = "tab"
+        const val TAB_SCREEN = 1
+        const val TAB_MEDIA = 2
+        const val TAB_SYSTEM = 4
+
+        /** Tab a widget asked for; read once by the UI. */
+        val requestedTab = mutableIntStateOf(-1)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
+        if (savedInstanceState == null) takeTab(intent)
         enableEdgeToEdge()
         setContent { HelmTheme { HelmApp() } }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        takeTab(intent)
+    }
+
+    private fun takeTab(i: Intent?) {
+        val t = i?.getIntExtra(EXTRA_TAB, -1) ?: -1
+        if (t >= 0) requestedTab.intValue = t
     }
 
     override fun onStart() {
@@ -83,7 +105,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) Helm.disconnect()
+        if (!isChangingConfigurations) {
+            Helm.disconnect()
+            HelmWidget.refreshAll(applicationContext)
+        }
     }
 
     @Composable
@@ -108,6 +133,14 @@ class MainActivity : ComponentActivity() {
                 c.hide(WindowInsetsCompat.Type.systemBars())
             } else {
                 c.show(WindowInsetsCompat.Type.systemBars())
+            }
+        }
+        val wanted by MainActivity.requestedTab
+        LaunchedEffect(wanted) {
+            if (wanted >= 0) {
+                tab = wanted
+                if (Prefs.paired) settings = false
+                MainActivity.requestedTab.intValue = -1
             }
         }
         BackHandler(settings && Prefs.paired) { settings = false }

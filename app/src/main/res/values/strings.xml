@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="w_media_desc">What\'s playing on your PC, with playback and volume buttons</string>
+    <string name="w_actions_desc">Wake, lock, play/pause, mute and the live screen in one tap</string>
+    <string name="w_status_desc">Is your PC online, plus CPU, RAM, GPU and temperature</string>
+</resources>

@@ -64,6 +64,16 @@ Then in the app, set **Away address** to `https://helm.yourdomain.com`. The app 
 
 **Always use HTTPS for the away address.** Logins are protected either way (a challenge-response, so your key is never sent), but your keystrokes and screen are only encrypted over HTTPS.
 
+## Widgets
+
+Long-press your home screen → Widgets → Helm:
+
+- **PC media**: what's playing, with previous / play-pause / next and volume buttons. Tap the text to refresh, the art to open Helm.
+- **PC quick actions**: Wake (Wake-on-LAN, home Wi-Fi only), Lock, Play/Pause, Mute, and Screen (opens the live view).
+- **PC status**: online or offline, CPU, RAM, GPU load and temperature, uptime. Tap ↻ to check now.
+
+Widgets make their own short connection, so they work with the app closed: the home address on Wi-Fi, the away address otherwise. They refresh every 30 minutes, when you tap them, and when you leave the app.
+
 ## Commands
 
 | | |
