@@ -36,6 +36,8 @@ object Prefs {
         private set
     var touchMode by mutableStateOf(true)
         private set
+    var screenPad by mutableStateOf(true)
+        private set
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("helm", Context.MODE_PRIVATE)
@@ -51,6 +53,7 @@ object Prefs {
         keepAwake = sp.getBoolean("keepAwake", false)
         quality = sp.getInt("quality", 1)
         touchMode = sp.getBoolean("touchMode", true)
+        screenPad = sp.getBoolean("screenPad", true)
     }
 
     val paired get() = token.isNotEmpty()
@@ -82,4 +85,5 @@ object Prefs {
     fun saveKeepAwake(v: Boolean) { keepAwake = v; sp.edit().putBoolean("keepAwake", v).apply() }
     fun saveQuality(v: Int) { quality = v; sp.edit().putInt("quality", v).apply() }
     fun saveTouchMode(v: Boolean) { touchMode = v; sp.edit().putBoolean("touchMode", v).apply() }
+    fun saveScreenPad(v: Boolean) { screenPad = v; sp.edit().putBoolean("screenPad", v).apply() }
 }

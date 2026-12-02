@@ -3,6 +3,7 @@
 package com.andy.helm
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -48,6 +49,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -125,7 +127,9 @@ class MainActivity : ComponentActivity() {
             if (Prefs.keepAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        val full = Ui.fullscreen && tab == 1 && !settings
+        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+        // On the Screen tab, landscape always goes edge to edge so the PC screen gets the full height
+        val full = (Ui.fullscreen || landscape) && tab == 1 && !settings
         LaunchedEffect(full) {
             val c = WindowCompat.getInsetsController(window, window.decorView)
             if (full) {
@@ -144,7 +148,7 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler(settings && Prefs.paired) { settings = false }
-        BackHandler(full) { Ui.fullscreen = false }
+        BackHandler(full) { if (Ui.fullscreen) Ui.fullscreen = false else tab = 0 }
 
         Scaffold(
             containerColor = Bg,

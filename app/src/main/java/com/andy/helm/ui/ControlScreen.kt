@@ -88,8 +88,26 @@ import kotlin.math.min
 fun ControlScreen() {
     var showKeys by remember { mutableStateOf(false) }
     var showShortcuts by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
 
+    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
+        Touchpad(Modifier.weight(1f).fillMaxWidth())
+        Spacer(Modifier.height(8.dp))
+        MouseButtons(Modifier.fillMaxWidth().height(56.dp))
+        AnimatedVisibility(showShortcuts) { Shortcuts() }
+        AnimatedVisibility(showKeys) { KeyInput(Modifier.padding(top = 8.dp), autoFocus = true) }
+        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            FilterChip(showKeys, { showKeys = !showKeys; if (showKeys) showShortcuts = false },
+                label = { Text("Keyboard") }, leadingIcon = { Icon(Icons.Filled.Keyboard, null) })
+            FilterChip(showShortcuts, { showShortcuts = !showShortcuts; if (showShortcuts) showKeys = false },
+                label = { Text("Shortcuts") }, leadingIcon = { Icon(Icons.Filled.Dashboard, null) })
+        }
+    }
+}
+
+/** The trackpad: relative mouse, 2-finger scroll, 3-finger desktop swipes. */
+@Composable
+fun Touchpad(modifier: Modifier, compact: Boolean = false) {
+    val haptic = LocalHapticFeedback.current
     val handler = remember {
         object : TouchHandler {
             override fun onTap(pos: Offset, fingers: Int) {
@@ -132,38 +150,30 @@ fun ControlScreen() {
             }
         }
     }
+    Box(
+        modifier.background(Card, RoundedCornerShape(20.dp)).touchGestures(handler),
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(Icons.Filled.TouchApp, null, tint = Muted.copy(alpha = 0.35f),
+                modifier = Modifier.size(if (compact) 28.dp else 40.dp))
+            Text(
+                if (compact) "Trackpad · 2 fingers: scroll"
+                else "Tap to click · 2 fingers: scroll, tap for right-click\n" +
+                    "Double-tap and drag to drag · 3-finger swipe: ↑ overview  ↓ desktop  ← → switch desktop",
+                color = Muted.copy(alpha = 0.5f), fontSize = 12.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.padding(if (compact) 8.dp else 16.dp)
+            )
+        }
+    }
+}
 
-    Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
-        Box(
-            Modifier.weight(1f).fillMaxWidth()
-                .background(Card, RoundedCornerShape(20.dp))
-                .touchGestures(handler),
-            contentAlignment = Alignment.Center
-        ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.Filled.TouchApp, null, tint = Muted.copy(alpha = 0.35f), modifier = Modifier.size(40.dp))
-                Text(
-                    "Tap to click · 2 fingers: scroll, tap for right-click\n" +
-                        "Double-tap and drag to drag · 3-finger swipe: ↑ overview  ↓ desktop  ← → switch desktop",
-                    color = Muted.copy(alpha = 0.5f), fontSize = 12.sp, textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(16.dp)
-                )
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        Row(Modifier.fillMaxWidth().height(56.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            MouseButton("Left", "left", Modifier.weight(1f))
-            MouseButton("Middle", "middle", Modifier.weight(0.5f))
-            MouseButton("Right", "right", Modifier.weight(1f))
-        }
-        AnimatedVisibility(showShortcuts) { Shortcuts() }
-        AnimatedVisibility(showKeys) { KeyInput(Modifier.padding(top = 8.dp), autoFocus = true) }
-        Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            FilterChip(showKeys, { showKeys = !showKeys; if (showKeys) showShortcuts = false },
-                label = { Text("Keyboard") }, leadingIcon = { Icon(Icons.Filled.Keyboard, null) })
-            FilterChip(showShortcuts, { showShortcuts = !showShortcuts; if (showShortcuts) showKeys = false },
-                label = { Text("Shortcuts") }, leadingIcon = { Icon(Icons.Filled.Dashboard, null) })
-        }
+@Composable
+fun MouseButtons(modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        MouseButton("Left", "left", Modifier.weight(1f))
+        MouseButton("Middle", "middle", Modifier.weight(0.5f))
+        MouseButton("Right", "right", Modifier.weight(1f))
     }
 }
 

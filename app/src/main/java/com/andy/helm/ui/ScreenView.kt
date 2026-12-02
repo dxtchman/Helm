@@ -2,6 +2,12 @@
 
 package com.andy.helm.ui
 
+import android.content.res.Configuration
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.material.icons.filled.HorizontalSplit
+import androidx.compose.material.icons.filled.VerticalSplit
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -158,12 +164,50 @@ fun ScreenTab() {
         }
     }
 
-    Column(Modifier.fillMaxSize().imePadding()) {
-        Box(
-            Modifier.weight(1f).fillMaxWidth().background(Color.Black)
-                .onSizeChanged { box = it }
-                .touchGestures(handler)
-        ) {
+    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val pad = Prefs.screenPad
+    val aspect = frame?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (16f / 9f)
+
+    @Composable
+    fun Toolbar(modifier: Modifier, tint: Color) {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            val b = Modifier.size(42.dp)
+            IconButton(onClick = { Prefs.saveTouchMode(!Prefs.touchMode) }, b) {
+                Icon(if (Prefs.touchMode) Icons.Filled.TouchApp else Icons.Filled.Mouse,
+                    if (Prefs.touchMode) "Touch mode" else "Trackpad mode", tint = tint)
+            }
+            if (zoom > 1.01f) IconButton(onClick = { zoom = 1f; pan = Offset.Zero }, b) {
+                Icon(Icons.Filled.ZoomOutMap, "Reset zoom", tint = tint)
+            }
+            IconButton(onClick = { showKeys = !showKeys }, b) {
+                Icon(Icons.Filled.Keyboard, "Keyboard", tint = if (showKeys) Accent else tint)
+            }
+            IconButton(onClick = { Prefs.saveScreenPad(!pad) }, b) {
+                Icon(if (landscape) Icons.Filled.VerticalSplit else Icons.Filled.HorizontalSplit,
+                    if (pad) "Hide trackpad" else "Show trackpad", tint = if (pad) Accent else tint)
+            }
+            Box {
+                IconButton(onClick = { qualityMenu = true }, b) {
+                    Icon(Icons.Filled.HighQuality, "Quality", tint = tint)
+                }
+                DropdownMenu(qualityMenu, { qualityMenu = false }) {
+                    listOf("Low (saves data)", "Medium", "High").forEachIndexed { i, label ->
+                        DropdownMenuItem(
+                            text = { Text(if (Prefs.quality == i) "✓ $label" else label) },
+                            onClick = { Prefs.saveQuality(i); qualityMenu = false })
+                    }
+                }
+            }
+            if (!landscape) IconButton(onClick = { Ui.fullscreen = !Ui.fullscreen }, b) {
+                Icon(if (Ui.fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                    "Fullscreen", tint = tint)
+            }
+        }
+    }
+
+    @Composable
+    fun ScreenArea(modifier: Modifier, overlay: Boolean) {
+        Box(modifier.background(Color.Black).onSizeChanged { box = it }.touchGestures(handler)) {
             val f = frame
             if (f != null) {
                 Image(
@@ -174,9 +218,9 @@ fun ScreenTab() {
                 )
             } else {
                 Column(
-                    Modifier.align(Alignment.Center).padding(24.dp),
+                    Modifier.align(Alignment.Center).padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     if (error == null && conn.status == Status.Connected) CircularProgressIndicator()
                     Text(
@@ -185,54 +229,55 @@ fun ScreenTab() {
                             error != null -> "Screen sharing stopped: $error"
                             else -> "Waiting for the PC screen…\nIf this is the first time, approve the request on the PC."
                         },
-                        color = Muted, textAlign = TextAlign.Center
+                        color = Muted, textAlign = TextAlign.Center, fontSize = 13.sp
                     )
                     if (error != null) Button(onClick = { Helm.screen(true) }) { Text("Try again") }
                 }
             }
-
-            // toolbar
-            Surface(
-                color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
-            ) {
-                Row {
-                    IconButton(onClick = { Prefs.saveTouchMode(!Prefs.touchMode) }) {
-                        Icon(if (Prefs.touchMode) Icons.Filled.TouchApp else Icons.Filled.Mouse,
-                            if (Prefs.touchMode) "Touch mode" else "Trackpad mode", tint = Color.White)
-                    }
-                    if (zoom > 1.01f) IconButton(onClick = { zoom = 1f; pan = Offset.Zero }) {
-                        Icon(Icons.Filled.ZoomOutMap, "Reset zoom", tint = Color.White)
-                    }
-                    IconButton(onClick = { showKeys = !showKeys }) {
-                        Icon(Icons.Filled.Keyboard, "Keyboard", tint = if (showKeys) Accent else Color.White)
-                    }
-                    Box {
-                        IconButton(onClick = { qualityMenu = true }) {
-                            Icon(Icons.Filled.HighQuality, "Quality", tint = Color.White)
-                        }
-                        DropdownMenu(qualityMenu, { qualityMenu = false }) {
-                            listOf("Low (saves data)", "Medium", "High").forEachIndexed { i, label ->
-                                DropdownMenuItem(
-                                    text = { Text(if (Prefs.quality == i) "✓ $label" else label) },
-                                    onClick = { Prefs.saveQuality(i); qualityMenu = false })
-                            }
-                        }
-                    }
-                    IconButton(onClick = { Ui.fullscreen = !Ui.fullscreen }) {
-                        Icon(if (Ui.fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                            "Fullscreen", tint = Color.White)
-                    }
-                }
+            if (overlay) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.55f), shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp)
+                ) { Toolbar(Modifier, Color.White) }
+                Text(
+                    if (Prefs.touchMode) "Touch: tap = click, hold = right-click, drag = drag" else "Trackpad mode",
+                    color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp,
+                    modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
+                )
             }
-            Text(
-                if (Prefs.touchMode) "Touch: tap = click, hold = right-click, drag = drag" else "Trackpad mode",
-                color = Color.White.copy(alpha = 0.5f), fontSize = 11.sp,
-                modifier = Modifier.align(Alignment.BottomStart).padding(8.dp)
-            )
         }
-        if (showKeys) {
-            KeyInput(Modifier.padding(8.dp), autoFocus = true)
+    }
+
+    when {
+        !pad -> Column(Modifier.fillMaxSize().imePadding()) {
+            ScreenArea(Modifier.weight(1f).fillMaxWidth(), overlay = true)
+            if (showKeys) KeyInput(Modifier.padding(8.dp), autoFocus = true)
+        }
+
+        landscape -> Row(Modifier.fillMaxSize().imePadding()) {
+            Column(
+                Modifier.fillMaxHeight().weight(0.32f).padding(8.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Toolbar(Modifier.fillMaxWidth(), Muted)
+                Touchpad(Modifier.weight(1f).fillMaxWidth(), compact = true)
+                MouseButtons(Modifier.fillMaxWidth().height(44.dp))
+                if (showKeys) KeyInput(autoFocus = true)
+            }
+            ScreenArea(Modifier.weight(0.68f).fillMaxHeight(), overlay = false)
+        }
+
+        else -> Column(Modifier.fillMaxSize().imePadding()) {
+            ScreenArea(Modifier.fillMaxWidth().aspectRatio(aspect), overlay = false)
+            Toolbar(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Muted)
+            Column(
+                Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Touchpad(Modifier.weight(1f).fillMaxWidth(), compact = true)
+                MouseButtons(Modifier.fillMaxWidth().height(52.dp))
+                if (showKeys) KeyInput(autoFocus = true)
+            }
         }
     }
 }
