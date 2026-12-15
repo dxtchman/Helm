@@ -110,6 +110,14 @@ The **Wake PC** button sends a Wake-on-LAN packet. It only works from your home 
 nmcli connection modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic
 ```
 
+## Update the PC agent
+
+After pulling new changes, update the running agent without re-pairing:
+
+```bash
+cd ~/Helm && git pull && ./pc/update.sh
+```
+
 ## Troubleshooting
 
 - **Mouse/screen don't work:** be at the PC and run `helm approve`, then click Allow in the KDE prompt. If KDE keeps asking every time, run `helm reset-permission` then `helm approve`, and make sure to tick the remember/restore option.
