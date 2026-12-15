@@ -115,6 +115,7 @@ nmcli connection modify "Wired connection 1" 802-3-ethernet.wake-on-lan magic
 - **Mouse/screen don't work:** be at the PC and run `helm approve`, then click Allow in the KDE prompt. If KDE keeps asking every time, run `helm reset-permission` then `helm approve`, and make sure to tick the remember/restore option.
 - **The app can't connect at home:** check that `http://PC-IP:8765` opens in your phone's browser and shows "Helm is running".
 - **Typing emoji or unusual characters:** they may not come through. Use Phone → PC clipboard instead.
+- **Wrong symbols when typing (for example `$` comes out as `4`):** Helm types by key position on a US keyboard. If your PC uses another layout, add `"keyboard": "symbols"` to `~/.config/helm/config.json`.
 - **The screen view is laggy away from home:** set quality to Low in the screen view's menu.
 
 ## Uninstall

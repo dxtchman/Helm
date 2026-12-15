@@ -30,7 +30,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "helm"
 CONFIG = CONFIG_DIR / "config.json"
 PAIR_FILE = CONFIG_DIR / "pair.json"
@@ -135,6 +135,23 @@ def char_keysym(c):
     if 0x20 <= o <= 0x7E or 0xA0 <= o <= 0xFF:
         return o
     return 0x01000000 + o
+
+
+# Physical keys (evdev codes) on a US layout. KDE turns a keysym like "$" into
+# the "4" key and drops Shift, so printable ASCII is typed by key position with
+# a real Shift press instead. Anything else still goes through keysyms.
+KEY_SHIFT = 42
+_ROWS = [
+    ("`1234567890-=", "~!@#$%^&*()_+", [41, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]),
+    ("qwertyuiop[]\\", "QWERTYUIOP{}|", [16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 43]),
+    ("asdfghjkl;'", 'ASDFGHJKL:"', [30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40]),
+    ("zxcvbnm,./", "ZXCVBNM<>?", [44, 45, 46, 47, 48, 49, 50, 51, 52, 53]),
+]
+KEYCODES = {" ": (57, False), "\n": (28, False), "\t": (15, False)}
+for _plain, _shifted, _codes in _ROWS:
+    for _p, _s, _c in zip(_plain, _shifted, _codes):
+        KEYCODES[_p] = (_c, False)
+        KEYCODES[_s] = (_c, True)
 
 
 def keysym_for(name):
@@ -328,6 +345,33 @@ class Portal:
 
     def keysym(self, sym, pressed):
         self._rd("NotifyKeyboardKeysym", "(oa{sv}iu)", int(sym), 1 if pressed else 0)
+
+    def keycode(self, code, pressed):
+        self._rd("NotifyKeyboardKeycode", "(oa{sv}iu)", int(code), 1 if pressed else 0)
+
+    async def type_char(self, c, by_keycode=True):
+        """Types one character, by physical key when it's on a US keyboard."""
+        kc = KEYCODES.get(c) if by_keycode else None
+        if kc is None:
+            sym = char_keysym(c)
+            shifted = c in SHIFTED
+            if shifted:
+                self.keysym(KEYSYMS["Shift_L"], True)
+            self.keysym(sym, True)
+            self.keysym(sym, False)
+            if shifted:
+                self.keysym(KEYSYMS["Shift_L"], False)
+            return
+        code, shifted = kc
+        if shifted:
+            self.keycode(KEY_SHIFT, True)
+            await asyncio.sleep(0.006)
+        self.keycode(code, True)
+        await asyncio.sleep(0.004)
+        self.keycode(code, False)
+        if shifted:
+            await asyncio.sleep(0.004)
+            self.keycode(KEY_SHIFT, False)
 
 
 # ---------------------------------------------------------------- screen
@@ -937,9 +981,28 @@ class Client:
             p.axis(d.get("dx", 0), d.get("dy", 0), bool(d.get("finish")))
         elif t == "key":
             await p.ensure()
-            sym = keysym_for(d["k"])
+            k = d["k"]
             s = d.get("s", "click")
             mods = [KEYSYMS[m] for m in d.get("mods", []) if m in KEYSYMS]
+            by_code = load_config().get("keyboard", "us") == "us"
+            if len(k) == 1 and s == "click" and by_code and k in KEYCODES:
+                # A character with sticky modifiers (Ctrl+C, Shift+4...): hold
+                # the modifiers, then press the physical key.
+                code, shifted = KEYCODES[k]
+                for m in mods:
+                    p.keysym(m, True)
+                if shifted and KEYSYMS["Shift_L"] not in mods:
+                    p.keycode(KEY_SHIFT, True)
+                await asyncio.sleep(0.006)
+                p.keycode(code, True)
+                await asyncio.sleep(0.004)
+                p.keycode(code, False)
+                if shifted and KEYSYMS["Shift_L"] not in mods:
+                    p.keycode(KEY_SHIFT, False)
+                for m in reversed(mods):
+                    p.keysym(m, False)
+                return
+            sym = keysym_for(k)
             for m in mods:
                 p.keysym(m, True)
             if s in ("down", "click"):
@@ -960,15 +1023,9 @@ class Client:
                 p.keysym(s_, False)
         elif t == "text":
             await p.ensure()
-            shift = KEYSYMS["Shift_L"]
+            by_code = load_config().get("keyboard", "us") == "us"
             for c in d.get("s", ""):
-                sym = char_keysym(c)
-                if c in SHIFTED:
-                    p.keysym(shift, True)
-                p.keysym(sym, True)
-                p.keysym(sym, False)
-                if c in SHIFTED:
-                    p.keysym(shift, False)
+                await p.type_char(c, by_code)
                 await asyncio.sleep(0.004)
         elif t == "sub":
             if "stats" in d:
