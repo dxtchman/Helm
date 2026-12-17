@@ -30,7 +30,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "1.0.1"
+VERSION = "1.0.2"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "helm"
 CONFIG = CONFIG_DIR / "config.json"
 PAIR_FILE = CONFIG_DIR / "pair.json"
@@ -83,6 +83,20 @@ def update_config(fn):
     fn(cfg)
     save_config(cfg)
     return cfg
+
+
+def display_connected():
+    """True if a real monitor output (DP/HDMI/eDP...) is connected right now."""
+    for st in Path("/sys/class/drm").glob("card*-*/status"):
+        name = st.parent.name
+        if "Writeback" in name:
+            continue
+        try:
+            if st.read_text().strip() == "connected":
+                return True
+        except OSError:
+            pass
+    return False
 
 
 def lan_ip():
@@ -229,6 +243,11 @@ class Portal:
             self.g.bus.call_sync(self.BUS, self.PATH, iface, method, build(token), None,
                                  Gio.DBusCallFlags.NONE, -1, None)
             if not ev.wait(timeout):
+                try:  # take KDE's dialog back down so they don't pile up on screen
+                    self.g.bus.call_sync(self.BUS, path, "org.freedesktop.portal.Request", "Close",
+                                         None, None, Gio.DBusCallFlags.NONE, 2000, None)
+                except Exception:
+                    pass
                 raise PortalError(f"{method}: no answer (is someone at the PC to approve?)")
         finally:
             self.g.bus.signal_unsubscribe(sid)
@@ -237,7 +256,7 @@ class Portal:
             raise PortalError(f"{method} was {'cancelled' if code == 1 else 'refused'} on the PC")
         return results
 
-    def _start_sync(self):
+    def _start_sync(self, start_timeout=300):
         V = self.g.V
         res = self._request(self.RD, "CreateSession", lambda t: V("(a{sv})", ({
             "handle_token": V("s", t),
@@ -260,7 +279,7 @@ class Portal:
                 "handle_token": V("s", t), "types": V("u", 1), "multiple": V("b", False)})))
         res = self._request(self.RD, "Start",
                             lambda t: V("(osa{sv})", (session, "", {"handle_token": V("s", t)})),
-                            timeout=300)
+                            timeout=start_timeout)
         streams = res.get("streams") or []
         stream = None
         if streams:
@@ -283,7 +302,7 @@ class Portal:
             self.g.Gio.DBusSignalFlags.NONE, on_closed)
         return session, stream
 
-    async def ensure(self):
+    async def ensure(self, start_timeout=300):
         if self.session:
             return
         async with self.lock:
@@ -291,7 +310,8 @@ class Portal:
                 return
             log.info("starting portal session")
             try:
-                self.session, self.stream = await self.aloop.run_in_executor(None, self._start_sync)
+                self.session, self.stream = await self.aloop.run_in_executor(
+                    None, self._start_sync, start_timeout)
                 self.last_error = ""
             except Exception as e:
                 self.last_error = str(e)
@@ -1326,9 +1346,9 @@ async def serve():
     os.chmod(SOCK, 0o600)
 
     log.info("Helm %s listening on port %s", VERSION, cfg.get("port", 8765))
-    if cfg.get("restore_token"):
+    if cfg.get("restore_token") and display_connected():
         try:
-            await agent.portal.ensure()
+            await agent.portal.ensure(start_timeout=20)
         except PortalError as e:
             log.warning("could not restore PC permission: %s", e)
 
@@ -1344,7 +1364,44 @@ async def serve():
                 log.info("closing idle portal session")
                 agent.portal.close()
 
+    async def reconnector():
+        """Bring screen sharing back by itself after the monitor sleeps, is switched
+        off, or KDE drops the session. Only uses the saved permission: if KDE wants
+        a click at the PC, the dialog is taken down again and we back off."""
+        backoff, next_try, had_display = 30, 0.0, display_connected()
+        while True:
+            await asyncio.sleep(5)
+            p = agent.portal
+            disp = display_connected()
+            if disp and not had_display:
+                log.info("monitor is back; reconnecting screen sharing")
+                backoff, next_try = 30, 0.0
+            had_display = disp
+            cfg = load_config()
+            if p.session or not disp or not cfg.get("restore_token") or p.lock.locked():
+                continue
+            if not (cfg.get("keep_session", True) or agent.clients or agent.screen.subscribers):
+                continue
+            if time.time() < next_try:
+                continue
+            try:
+                await p.ensure(start_timeout=20)
+            except PortalError as e:
+                log.warning("auto-reconnect failed (%s); next try in %ss", e, backoff)
+                next_try, backoff = time.time() + backoff, min(backoff * 2, 600)
+                continue
+            backoff = 30
+            log.info("screen sharing reconnected")
+            if agent.screen.subscribers:
+                try:
+                    await agent.screen.restart()
+                except Exception as e:
+                    log.warning("screen restart after reconnect failed: %s", e)
+            for c in list(agent.clients):
+                c.send_soon({"t": "toast", "msg": "PC screen reconnected"})
+
     agent.aloop.create_task(idle_closer())
+    agent.aloop.create_task(reconnector())
     await asyncio.Event().wait()
 
 

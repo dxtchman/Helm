@@ -118,6 +118,15 @@ After pulling new changes, update the running agent without re-pairing:
 cd ~/Helm && git pull && ./pc/update.sh
 ```
 
+### Screen view after the monitor sleeps or is switched off
+
+Helm 1.0.2 reconnects screen sharing by itself when the monitor comes back,
+using the permission you saved. If KDE asks for a click instead, Helm closes
+the dialog again and retries later, so dialogs never pile up while you're away.
+A monitor that is switched off counts as unplugged on Wayland, so there's no
+screen to show until it's on again, unless you run `keep-display.sh` (see the
+script's comments), which keeps the output alive while the monitor is off.
+
 ## Troubleshooting
 
 - **Mouse/screen don't work:** be at the PC and run `helm approve`, then click Allow in the KDE prompt. If KDE keeps asking every time, run `helm reset-permission` then `helm approve`, and make sure to tick the remember/restore option.
