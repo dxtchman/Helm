@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Removes the Helm PC agent. Keeps ~/.config/helm unless you pass --purge.
 set -u
-systemctl --user disable --now helm.service 2>/dev/null
-rm -f ~/.config/systemd/user/helm.service ~/.local/bin/helm
+systemctl --user disable --now helm-watchdog.timer helm.service helm-login.service claude-rc.service 2>/dev/null
+rm -f ~/.config/systemd/user/{helm,helm-login,claude-rc,helm-watchdog}.service ~/.config/systemd/user/helm-watchdog.timer ~/.local/bin/helm
 rm -rf ~/.local/share/helm
 systemctl --user daemon-reload
 if [[ "${1:-}" == "--purge" ]]; then rm -rf ~/.config/helm; fi

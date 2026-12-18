@@ -1,12 +1,20 @@
 [Unit]
 Description=Helm phone remote agent
-After=graphical-session.target plasma-workspace.target
-PartOf=graphical-session.target
+Documentation=file://%h/Helm/RESCUE.md
+# Starts at boot (with lingering on), not at login, so the phone can reach the
+# PC even when nobody is logged in at it or the desktop has crashed.
+# helm-login.service restarts it when you log in, so it picks up the desktop
+# for the screen view, clipboard and app launching.
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/usr/bin/python3 %h/.local/share/helm/helm_agent.py run
-Restart=on-failure
+Restart=always
 RestartSec=5
+# The lowest a user service may set; others default to 200. And systemd-oomd
+# picks other services first when memory pressure is high.
+OOMScoreAdjust=100
+ManagedOOMPreference=avoid
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target

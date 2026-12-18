@@ -1,0 +1,10 @@
+[Unit]
+Description=Restart Helm when you log in at the PC, so it gets the desktop session
+After=graphical-session.target plasma-workspace.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/systemctl --user restart helm.service
+
+[Install]
+WantedBy=graphical-session.target

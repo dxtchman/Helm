@@ -1,0 +1,9 @@
+[Unit]
+Description=Helm watchdog: keep Helm and Claude RC reachable from the phone
+Documentation=file://%h/Helm/RESCUE.md
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/share/helm/helm-rescue watchdog
+TimeoutStartSec=120
+OOMScoreAdjust=100

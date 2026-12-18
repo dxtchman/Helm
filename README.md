@@ -18,7 +18,7 @@ curl -L https://github.com/dxtchman/Helm/releases/latest/download/helm-pc.tar.gz
 The installer:
 
 1. Installs the packages it needs with `dnf` and asks for your password.
-2. Sets Helm up as a user service that starts when you log in.
+2. Sets Helm up as a user service that starts when the PC boots, so it works even when nobody is logged in. It also sets up the rescue path (see [When Claude stops](#when-claude-stops)).
 3. Opens port 8765 in the firewall.
 4. **Shows a KDE prompt asking to allow remote control and screen sharing.** Choose your screen, tick the option to allow restoring/remembering, and click Allow. After that it won't ask again, which is what makes it work while you're away.
 5. Prints your **home address** and a **6-digit pairing code**.
@@ -77,6 +77,16 @@ Long-press your home screen → Widgets → Helm:
 
 Wake uses Wake-on-LAN, so it only works on your home Wi-Fi. Widgets make their own short connection, so they work with the app closed: the home address on Wi-Fi, the away address otherwise. They refresh every 30 minutes, when you tap them, and when you leave the app. Screen peek needs the PC agent from the same release.
 
+## When Claude stops
+
+If Claude Code crashes, gets killed when memory runs out, the desktop app quits, or the PC reboots, you can still get Claude back from your phone:
+
+- **Claude RC** runs as its own service, outside the desktop app, and comes back by itself. In the Claude app → Code, look for **Helm · main** on this PC.
+- If it isn't there, open Helm → Apps → **Claude RC: restart**. **PC + Claude status** shows everything at once.
+- A watchdog checks Helm and Claude RC every 2 minutes and fixes what's down.
+
+[RESCUE.md](RESCUE.md) covers what to tap, what to do if even that fails, and the settings.
+
 ## Commands
 
 | | |
@@ -87,6 +97,8 @@ Wake uses Wake-on-LAN, so it only works on your home Wi-Fi. Widgets make their o
 | `helm approve` | Show the KDE permission prompt again |
 | `helm reset-permission` | Forget the saved permission |
 | `helm status` | Show the service status |
+| `~/.local/share/helm/helm-rescue status` | Show Claude RC, Helm, the tunnel and the watchdog ([RESCUE.md](RESCUE.md)) |
+| `~/.local/share/helm/helm-rescue rc-restart` | Restart Claude RC |
 | `journalctl --user -u helm -f` | Watch the logs |
 
 ## Your own buttons

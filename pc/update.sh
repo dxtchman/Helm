@@ -12,6 +12,7 @@ fi
 old=$(python3 ~/.local/share/helm/helm_agent.py version 2>/dev/null || echo "?")
 install -m 755 helm_agent.py ~/.local/share/helm/helm_agent.py
 install -m 644 helm.service ~/.config/systemd/user/helm.service
+./install-rescue.sh --no-restart-helm
 systemctl --user daemon-reload
 systemctl --user restart helm.service
 sleep 2

@@ -1,0 +1,20 @@
+[Unit]
+Description=Claude Remote Control for the phone (tmux socket claude-rc), kept up by Helm
+Documentation=file://%h/Helm/RESCUE.md
+# Runs on its own, not inside the Claude desktop app, so it survives the app
+# quitting or being killed. Starts at boot (lingering), restarts whenever it
+# stops, and helm-watchdog.timer restarts it if it's stuck.
+StartLimitIntervalSec=0
+
+[Service]
+Type=forking
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=%h/.local/share/helm/helm-rescue rc-tmux
+ExecStop=%h/.local/share/helm/helm-rescue rc-stop
+Restart=always
+RestartSec=10
+OOMScoreAdjust=100
+ManagedOOMPreference=avoid
+
+[Install]
+WantedBy=default.target

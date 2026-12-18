@@ -10,7 +10,7 @@ fi
 
 echo "==> Installing packages (needs your password)"
 sudo dnf install -y python3-aiohttp python3-gobject gstreamer1-plugins-base \
-  gstreamer1-plugins-good pipewire-gstreamer wireplumber
+  gstreamer1-plugins-good pipewire-gstreamer wireplumber tmux attr curl
 
 echo "==> Installing Helm"
 mkdir -p ~/.local/share/helm ~/.local/bin ~/.config/systemd/user
@@ -21,6 +21,9 @@ exec /usr/bin/python3 "$HOME/.local/share/helm/helm_agent.py" "$@"
 EOF
 chmod 755 ~/.local/bin/helm
 install -m 644 helm.service ~/.config/systemd/user/helm.service
+
+echo "==> Setting up the rescue path (Claude RC + watchdog, see RESCUE.md)"
+./install-rescue.sh --no-restart-helm
 
 if systemctl is-active --quiet firewalld; then
   echo "==> Opening port 8765 in the firewall"

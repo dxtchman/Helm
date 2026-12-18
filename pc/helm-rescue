@@ -1,0 +1,329 @@
+#!/usr/bin/env bash
+# helm-rescue: keeps a way back to Claude open from the phone, whatever took
+# Claude down (a crash, the out-of-memory killer, the desktop app quitting, a
+# reboot). It needs nothing from Claude or the desktop app: systemd runs it.
+#
+#   rc-tmux     claude-rc.service runs this: Claude RC in tmux
+#   rc-run      (inside tmux) runs `claude remote-control` and notes how it ended
+#   rc-stop     claude-rc.service stops tmux with this
+#   rc-restart  restart Claude RC, wait until it's connected        (phone button)
+#   rc-status   is Claude RC connected? plus its screen            (phone button)
+#   rc-enter    press Enter on Claude RC's screen                  (phone button)
+#   status      Helm, Claude RC, tunnel, Claude app, memory, fixes (phone button)
+#   desktop     start the Claude desktop app if it isn't running   (phone button)
+#   watchdog    helm-watchdog.timer runs this every 2 minutes
+#
+# Settings: ~/.config/helm/claude-rc.env (KEY=value lines, see RESCUE.md).
+set -uo pipefail
+
+SELF=$(readlink -f "$0")
+export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"
+
+CONF=${HELM_RESCUE_CONF:-$HOME/.config/helm/claude-rc.env}
+# shellcheck disable=SC1090
+[[ -f $CONF ]] && . "$CONF"
+RC_UNIT=${RC_UNIT:-claude-rc.service}
+RC_SOCKET=${RC_SOCKET:-claude-rc}
+RC_DIR=${RC_DIR:-$HOME/Helm}; [[ -d $RC_DIR ]] || RC_DIR=$HOME
+RC_NAME=${RC_NAME:-$(hostname -s) rescue}
+RC_ARGS=${RC_ARGS:-}
+HELM_UNIT=${HELM_UNIT:-helm.service}
+HELM_URL=${HELM_URL:-http://127.0.0.1:8765/}
+KEEP_UNITS=${KEEP_UNITS:-}          # more units to start if they're stopped
+DESKTOP_APP=${DESKTOP_APP:-claude-desktop-unofficial.desktop}
+WATCHDOG_TIMER=${WATCHDOG_TIMER:-helm-watchdog.timer}
+STATE=${HELM_RESCUE_STATE:-$HOME/.local/state/helm}
+LOG=$STATE/rescue.log
+mkdir -p "$STATE"
+
+T() { tmux -L "$RC_SOCKET" "$@"; }
+log() { echo "$(date '+%F %T') $*" >> "$LOG"; echo "$*"; }
+trim() { local f=$1; [[ -f $f ]] && (( $(wc -l < "$f") > 600 )) && { tail -n 400 "$f" > "$f.tmp" && mv "$f.tmp" "$f"; }; return 0; }
+since() { # "2h 5m" since a unit became active
+  local ts; ts=$(systemctl --user show -p ActiveEnterTimestampMonotonic --value "$1" 2>/dev/null)
+  [[ -n $ts && $ts != 0 ]] || { echo "?"; return; }
+  local s=$(( $(awk '{printf "%d", $1}' /proc/uptime) - ts / 1000000 ))
+  if (( s >= 3600 )); then echo "$((s/3600))h $((s%3600/60))m"; elif (( s >= 60 )); then echo "$((s/60))m"; else echo "${s}s"; fi
+}
+active_secs() {
+  local ts; ts=$(systemctl --user show -p ActiveEnterTimestampMonotonic --value "$1" 2>/dev/null)
+  [[ -n $ts && $ts != 0 ]] || { echo 0; return; }
+  echo $(( $(awk '{printf "%d", $1}' /proc/uptime) - ts / 1000000 ))
+}
+screen_text() { T capture-pane -p -t claude-rc 2>/dev/null | sed '/^\s*$/d'; }
+screen_tail() { screen_text | grep -v '[▀▄█]' | tail -n "${1:-12}"; }   # no QR code
+
+# tmux (3.3+) puts each pane in its own systemd scope, not in claude-rc.service.
+# rc-run notes which scope it got, so we can find Claude and clean up after it.
+SCOPE_FILE=$STATE/rc-scope-$RC_SOCKET
+rc_scope() { local sc; sc=$(cat "$SCOPE_FILE" 2>/dev/null) && [[ -n $sc ]] && systemctl --user is-active --quiet "$sc" && echo "$sc"; }
+
+# Claude processes in Claude RC's pane: the server, the ready-made session, one per extra session.
+rc_pids() {
+  local sc cg p a0 exe; sc=$(rc_scope) || return 0
+  cg=$(systemctl --user show -p ControlGroup --value "$sc" 2>/dev/null)
+  [[ -n $cg && -r /sys/fs/cgroup$cg/cgroup.procs ]] || return 0
+  for p in $(cat "/sys/fs/cgroup$cg/cgroup.procs" 2>/dev/null); do
+    is_claude "$p" && echo "$p"
+  done
+}
+
+# ~/.local/bin/claude is a symlink to versions/X.Y.Z: match argv[0] or the binary.
+is_claude() {
+  local a0 exe; a0=$(tr '\0' '\n' 2>/dev/null < "/proc/$1/cmdline" | head -n 1); exe=$(readlink "/proc/$1/exe" 2>/dev/null)
+  [[ ${a0##*/} == claude || $exe == */claude/versions/* ]]
+}
+
+# Other `claude remote-control` servers for RC_DIR (only one may serve a folder),
+# such as one started by hand in a terminal.
+rc_others() {
+  local mine p dir; mine=" $(rc_pids | tr '\n' ' ') "; dir=$(readlink -f "$RC_DIR")
+  for p in $(pgrep -u "$(id -u)" -f 'remote-control' 2>/dev/null); do
+    [[ $mine == *" $p "* ]] && continue
+    is_claude "$p" || continue
+    [[ $(tr '\0' '\n' 2>/dev/null < "/proc/$p/cmdline" | sed -n 2p) == remote-control ]] || continue
+    [[ $(readlink -f "/proc/$p/cwd" 2>/dev/null) == "$dir" ]] && echo "$p"
+  done
+}
+
+# Ask systemd-oomd to pick other things first, as claude-rc.service itself has
+# ManagedOOMPreference=avoid. (Done a moment after start: systemd clears the mark
+# while it sets the new scope up. The watchdog checks it again every run.)
+rc_oomd_avoid() {
+  local sc cg; sc=$(rc_scope) || return 0
+  cg=/sys/fs/cgroup$(systemctl --user show -p ControlGroup --value "$sc" 2>/dev/null)
+  [[ $(getfattr --only-values -n user.oomd_avoid "$cg" 2>/dev/null) == 1 ]] && return 0
+  systemctl --user set-property --runtime "$sc" ManagedOOMPreference=avoid 2>/dev/null
+  setfattr -n user.oomd_avoid -v 1 "$cg" 2>/dev/null
+}
+
+# Stop what's left of an earlier run (if tmux was killed, Claude can outlive it).
+rc_cleanup() {
+  local sc i; sc=$(rc_scope) || { rm -f "$SCOPE_FILE"; return 0; }
+  for i in 1 2 3 4 5; do systemctl --user is-active --quiet "$sc" || break; sleep 1; done
+  if systemctl --user is-active --quiet "$sc"; then
+    systemctl --user stop --no-block "$sc" 2>/dev/null; sleep 3
+    systemctl --user is-active --quiet "$sc" && systemctl --user kill -s KILL "$sc" 2>/dev/null
+  fi
+  rm -f "$SCOPE_FILE"; return 0
+}
+
+# One word: connected | prompt | login | starting | other | disconnected | no-process | stopped
+rc_health() {
+  case $(systemctl --user is-active "$RC_UNIT" 2>/dev/null) in
+    active) ;;
+    activating|deactivating|reloading|refreshing) echo starting; return ;;
+    *) echo stopped; return ;;
+  esac
+  if [[ -z $(rc_pids) ]]; then
+    if [[ -n $(rc_others) ]]; then echo other
+    elif (( $(active_secs "$RC_UNIT") < 20 )); then echo starting
+    else echo no-process; fi
+    return
+  fi
+  local s; s=$(screen_text)
+  if grep -qE '(^|[^[:alpha:]])Connected([^[:alpha:]]|$)' <<<"$s"; then echo connected
+  elif grep -qiE '\[y/n\]|\(y/n\)|choose \[|press enter to|trust .*\?' <<<"$s"; then echo prompt
+  elif grep -qiE 'not logged in|log ?in again|/login|please log ?in|authenticat' <<<"$s"; then echo login
+  elif (( $(active_secs "$RC_UNIT") < 90 )); then echo starting
+  else echo disconnected
+  fi
+}
+
+say_health() {
+  case $1 in
+    connected)    echo "connected: open the Claude app → Code, pick \"$(basename "$RC_DIR")\" on this PC" ;;
+    prompt)       echo "waiting for an answer on its screen (see below)" ;;
+    login)        echo "needs a Claude login: at the PC run  claude  then /login" ;;
+    starting)     echo "starting up" ;;
+    other)        echo "another claude remote-control (pid $(rc_others | head -n 1 | tr -d '\n')) serves $(basename "$RC_DIR"); it works from the phone too. Restart replaces it" ;;
+    disconnected) echo "running but not connected (no internet, or Claude's servers?)" ;;
+    no-process)   echo "Claude isn't running inside it; restarting fixes this" ;;
+    stopped)      echo "stopped ($(systemctl --user is-active "$RC_UNIT" 2>/dev/null))" ;;
+  esac
+}
+
+cmd_rc_tmux() {
+  T kill-server 2>/dev/null; rc_cleanup   # leftovers from a run that was killed
+  tmux -f /dev/null -L "$RC_SOCKET" new-session -d -s claude-rc -x 150 -y 50 "$SELF rc-run"
+}
+
+cmd_rc_stop() { T kill-server 2>/dev/null; rc_cleanup; }
+
+cmd_rc_run() {
+  cd "$RC_DIR" || { log "rc: folder $RC_DIR is missing"; sleep 30; exit 1; }
+  local cg; cg=$(sed -n 's/^0:://p' /proc/self/cgroup)
+  [[ $cg == *.scope ]] && echo "${cg##*/}" > "$SCOPE_FILE"
+  ( sleep 3; rc_oomd_avoid ) >/dev/null 2>&1 &
+  log "rc: starting claude remote-control in $RC_DIR"
+  # --spawn so it never stops at the "Spawn mode? [1/2]" question.
+  # shellcheck disable=SC2086
+  claude remote-control --spawn=same-dir --name "$RC_NAME" $RC_ARGS
+  local code=$?
+  { echo "$(date '+%F %T') rc: claude remote-control exited with code $code. Its screen:"
+    screen_tail 15 | sed 's/^/    /'; } >> "$LOG"
+  if (( code != 0 )) && [[ -n $(rc_others) ]]; then
+    log "rc: another claude remote-control (pid $(rc_others | tr '\n' ' ')) serves $RC_DIR; waiting a minute"
+    sleep 50
+  fi
+  trim "$LOG"
+  exit "$code"
+}
+
+cmd_rc_status() {
+  local h; h=$(rc_health)
+  local n; n=$(rc_pids | wc -l)
+  echo "Claude RC: $(say_health "$h")"
+  [[ $h == stopped ]] || echo "Up $(since "$RC_UNIT"), sessions open: $(( n > 0 ? n - 1 : 0 )), folder: $RC_DIR"
+  echo "---- its screen ----"
+  screen_tail 12
+  [[ $h == connected || $h == starting || $h == other ]] && return 0 || return 1
+}
+
+cmd_rc_restart() {
+  log "rc: restart asked for from the phone or a terminal"
+  local o; o=$(rc_others | tr '\n' ' ')
+  if [[ -n ${o// } ]]; then
+    log "rc: stopping the other claude remote-control serving $RC_DIR (pid $o)"
+    # shellcheck disable=SC2086
+    kill -TERM $o 2>/dev/null; sleep 3; kill -KILL $o 2>/dev/null
+  fi
+  systemctl --user reset-failed "$RC_UNIT" 2>/dev/null
+  systemctl --user enable "$RC_UNIT" >/dev/null 2>&1
+  systemctl --user restart "$RC_UNIT" || { echo "systemctl restart failed:"; systemctl --user status "$RC_UNIT" --no-pager -n 5 2>&1 | tail -8; return 1; }
+  local h i
+  for i in $(seq 1 24); do   # the phone widget waits about 35 s in all
+    sleep 1; h=$(rc_health)
+    [[ $h == connected || $h == prompt || $h == login ]] && break
+  done
+  cmd_rc_status
+}
+
+cmd_rc_enter() {
+  T send-keys -t claude-rc Enter 2>/dev/null || { echo "Claude RC isn't running. Use Claude RC: restart."; return 1; }
+  sleep 4; cmd_rc_status
+}
+
+cmd_desktop() {
+  if pgrep -u "$(id -u)" -f '/claude-desktop( |$)' >/dev/null || pgrep -u "$(id -u)" -x claude-desktop >/dev/null; then
+    echo "The Claude desktop app is already running."; return 0
+  fi
+  local envs; envs=$(systemctl --user show-environment 2>/dev/null | grep -E '^(WAYLAND_DISPLAY|DISPLAY|XAUTHORITY|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP|DESKTOP_SESSION|KDE_FULL_SESSION|KDE_SESSION_VERSION|QT_QPA_PLATFORM)=')
+  if ! grep -qE '^(WAYLAND_DISPLAY|DISPLAY)=' <<<"$envs" || ! loginctl show-user "$(id -u)" -p Display --value 2>/dev/null | grep -q .; then
+    echo "Nobody is logged in at the PC's screen, so the desktop app can't open."
+    echo "Use Claude RC instead (it doesn't need the desktop)."; return 1
+  fi
+  local f=/usr/share/applications/$DESKTOP_APP
+  [[ -f $f ]] || f=$(ls /usr/share/applications/*claude*.desktop ~/.local/share/applications/*claude*.desktop 2>/dev/null | head -1)
+  [[ -n $f ]] || { echo "Can't find the Claude desktop app's launcher."; return 1; }
+  # shellcheck disable=SC2046
+  env $(tr '\n' ' ' <<<"$envs") systemd-run --user --scope --collect --quiet -- gio launch "$f" >/dev/null 2>&1 &
+  sleep 8
+  if pgrep -u "$(id -u)" -x claude-desktop >/dev/null || pgrep -u "$(id -u)" -f '/claude-desktop( |$)' >/dev/null; then
+    echo "Started the Claude desktop app. Your desktop sessions show up in its sidebar;"
+    echo "turn Remote Control back on for the one you want (or use Claude RC)."
+  else
+    echo "Asked KDE to start it, but it isn't running yet. Check the screen view."
+  fi
+}
+
+count() { # count NAME: +1, prints the new value. count NAME 0: reset.
+  local f=$STATE/count-$1 n=0
+  [[ ${2:-} == 0 ]] && { rm -f "$f"; echo 0; return; }
+  [[ -f $f ]] && n=$(cat "$f"); n=$((n + 1)); echo "$n" > "$f"; echo "$n"
+}
+recent() { # recent NAME SECS: true if NAME was marked less than SECS ago
+  local f=$STATE/mark-$1; [[ -f $f ]] && (( $(date +%s) - $(stat -c %Y "$f") < $2 ))
+}
+mark() { touch "$STATE/mark-$1"; }
+
+cmd_watchdog() {
+  [[ -e $STATE/watchdog-off ]] && { echo "paused ($STATE/watchdog-off exists)"; return 0; }
+  date '+%F %T' > "$STATE/last-check"
+
+  # 1. Helm: the phone's way in.
+  local hs; hs=$(systemctl --user is-active "$HELM_UNIT" 2>/dev/null)
+  if [[ $hs == activating || $hs == deactivating || $hs == reloading ]]; then
+    :   # systemd is already on it
+  elif [[ $hs != active ]]; then
+    log "fix: Helm was $hs; starting it"
+    systemctl --user reset-failed "$HELM_UNIT" 2>/dev/null
+    systemctl --user start --no-block "$HELM_UNIT"
+    count helm-noanswer 0 >/dev/null
+  elif curl -fsS -m 10 "$HELM_URL" 2>/dev/null | grep -q Helm; then
+    count helm-noanswer 0 >/dev/null
+  elif (( $(count helm-noanswer) >= 2 )); then
+    log "fix: Helm is running but hasn't answered on $HELM_URL for 2 checks; restarting it"
+    systemctl --user restart --no-block "$HELM_UNIT"
+    count helm-noanswer 0 >/dev/null
+  fi
+
+  # 2. Other units the phone needs (e.g. the tunnel for away-from-home): start if stopped.
+  local u; for u in $KEEP_UNITS; do
+    local us; us=$(systemctl --user is-active "$u" 2>/dev/null)
+    [[ $us == active || $us == activating || $us == reloading ]] && continue
+    log "fix: $u was $us; starting it"
+    systemctl --user reset-failed "$u" 2>/dev/null
+    systemctl --user start --no-block "$u"
+  done
+
+  # 3. Claude RC, unless it was turned off on purpose (systemctl --user disable claude-rc).
+  systemctl --user is-enabled --quiet "$RC_UNIT" 2>/dev/null || { trim "$LOG"; return 0; }
+  rc_oomd_avoid
+  local h; h=$(rc_health)
+  echo "$h" > "$STATE/rc-health"
+  case $h in
+    connected) count rc-bad 0 >/dev/null ;;
+    stopped)
+      log "fix: Claude RC was $(systemctl --user is-active "$RC_UNIT" 2>/dev/null || true); starting it"
+      systemctl --user reset-failed "$RC_UNIT" 2>/dev/null
+      systemctl --user start --no-block "$RC_UNIT" ;;
+    no-process)
+      log "fix: Claude RC's tmux was up with no Claude in it; restarting"
+      systemctl --user restart --no-block "$RC_UNIT" ;;
+    starting|other) count rc-bad 0 >/dev/null ;;
+    *) # prompt, login, disconnected: give it 3 checks (~6 min), then one restart per 30 min.
+      local n; n=$(count rc-bad)
+      # pids: the server, the ready-made empty session, then one per extra session
+      local inuse=$(( $(rc_pids | wc -l) - 2 ))
+      if (( n >= 3 )) && (( inuse <= 0 )) && ! recent rc-restart 1800; then
+        log "fix: Claude RC has been '$h' for $n checks; restarting it. Its screen was:"
+        screen_tail 8 | sed 's/^/    /' >> "$LOG"
+        mark rc-restart; count rc-bad 0 >/dev/null
+        systemctl --user restart --no-block "$RC_UNIT"
+      elif (( n == 3 )); then
+        log "note: Claude RC is '$h' (extra sessions open: $(( inuse > 0 ? inuse : 0 )); restarted in the last 30 min: $(recent rc-restart 1800 && echo yes || echo no)); leaving it"
+      fi ;;
+  esac
+  trim "$LOG"
+}
+
+cmd_status() {
+  local h; h=$(rc_health)
+  echo "Claude RC: $(say_health "$h")"
+  if systemctl --user is-active --quiet "$HELM_UNIT"; then
+    curl -fsS -m 5 "$HELM_URL" 2>/dev/null | grep -q Helm && echo "Helm: running, up $(since "$HELM_UNIT")" || echo "Helm: running but not answering"
+  else echo "Helm: $(systemctl --user is-active "$HELM_UNIT")"; fi
+  local u; for u in $KEEP_UNITS; do echo "${u%.service}: $(systemctl --user is-active "$u" 2>/dev/null)"; done
+  if pgrep -u "$(id -u)" -x claude-desktop >/dev/null || pgrep -u "$(id -u)" -f '/claude-desktop( |$)' >/dev/null; then
+    echo "Claude desktop app: running"; else echo "Claude desktop app: not running"; fi
+  echo "Watchdog: $(systemctl --user is-active "$WATCHDOG_TIMER" 2>/dev/null), last check $(cat "$STATE/last-check" 2>/dev/null || echo never)$([[ -e $STATE/watchdog-off ]] && echo ', PAUSED')"
+  free -h | awk '/^Mem:/{print "RAM: " $3 " used of " $2} /^Swap:/{print "Swap: " $3 " used of " $2}'
+  echo "PC up: $(uptime -p | sed 's/^up //')"
+  if [[ -f $LOG ]]; then echo "---- last fixes ----"; grep -E ' (fix|note|rc: restart|rc: claude remote-control exited)' "$LOG" | tail -n 5 | cut -c1-110; fi
+}
+
+case "${1:-status}" in
+  rc-tmux) cmd_rc_tmux ;;
+  rc-run) cmd_rc_run ;;
+  rc-stop) cmd_rc_stop ;;
+  rc-restart|rc-start) cmd_rc_restart ;;
+  rc-status|rc-show) cmd_rc_status ;;
+  rc-enter) cmd_rc_enter ;;
+  rc-health) rc_health ;;
+  desktop) cmd_desktop ;;
+  watchdog) cmd_watchdog ;;
+  status) cmd_status ;;
+  *) sed -n '2,16p' "$SELF" | sed 's/^# \{0,1\}//'; exit 2 ;;
+esac

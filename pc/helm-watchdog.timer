@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Helm and Claude RC every 2 minutes
+Documentation=file://%h/Helm/RESCUE.md
+
+[Timer]
+OnBootSec=90s
+OnUnitActiveSec=2min
+AccuracySec=15s
+
+[Install]
+WantedBy=timers.target
