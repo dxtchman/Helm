@@ -2,6 +2,8 @@
 
 package com.andy.helm.ui
 
+import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -50,7 +52,8 @@ fun SettingsScreen(toast: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var pairError by remember { mutableStateOf<String?>(null) }
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).wrapContentWidth().widthIn(max = 640.dp)
+        .padding(horizontal = 16.dp)) {
         SectionTitle(if (Prefs.paired) "Paired with ${Prefs.pcName.ifBlank { "your PC" }}" else "Pair with your PC")
         Surface(color = Card, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

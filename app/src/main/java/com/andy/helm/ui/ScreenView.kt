@@ -2,13 +2,16 @@
 
 package com.andy.helm.ui
 
-import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.filled.HorizontalSplit
 import androidx.compose.material.icons.filled.VerticalSplit
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -167,7 +170,9 @@ fun ScreenTab() {
         }
     }
 
-    val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
+    val landscape = isPhoneLandscape()
+    val roomy = isRoomy()
+    var top by remember { mutableFloatStateOf(0f) }
     val pad = Prefs.screenPad
     val aspect = frame?.let { it.width.toFloat() / it.height.coerceAtLeast(1) } ?: (16f / 9f)
 
@@ -215,7 +220,11 @@ fun ScreenTab() {
 
     @Composable
     fun ScreenArea(modifier: Modifier, overlay: Boolean) {
-        Box(modifier.background(Color.Black).onSizeChanged { box = it }.touchGestures(handler)) {
+        Box(modifier.background(Color.Black).onSizeChanged {
+            // Folding or unfolding resizes this: keep a zoomed picture inside its new bounds
+            box = it
+            pan = clampPan(pan, zoom)
+        }.touchGestures(handler)) {
             val f = frame
             if (f != null) {
                 Image(
@@ -287,6 +296,36 @@ fun ScreenTab() {
             }
         }
 
+        // Unfolded: the picture on top, a wide trackpad below with the buttons beside it. Standing half
+        // open like a laptop, the picture gets the upright half and the controls the flat one.
+        roomy -> BoxWithConstraints(
+            Modifier.fillMaxSize().imePadding().onGloballyPositioned { top = it.positionInWindow().y }
+        ) {
+            val hinge = Ui.hingeY?.let { with(LocalDensity.current) { (it - top).toDp() } }?.takeIf { it > 120.dp }
+            val room = maxHeight - if (showKeys) KEYS_HEIGHT else 0.dp
+            // With the phone keyboard up there may be no height left for a useful trackpad
+            val showPad = room >= 300.dp && (hinge == null || room - hinge >= 120.dp)
+            val picture = when {
+                !showPad -> room
+                hinge != null -> hinge
+                else -> minOf(maxWidth / aspect, room * 0.62f)
+            }
+            Column(Modifier.fillMaxSize()) {
+                ScreenArea(Modifier.fillMaxWidth().height(picture), overlay = false)
+                if (showKeys) KeyInput(Modifier.height(KEYS_HEIGHT).padding(horizontal = 12.dp), autoFocus = true)
+                if (showPad) Row(
+                    Modifier.weight(1f).fillMaxWidth().padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Touchpad(Modifier.weight(1f).fillMaxHeight(), compact = true)
+                    Column(Modifier.width(220.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Toolbar(Modifier.fillMaxWidth(), Muted, wrap = true)
+                        MouseButtons(Modifier.weight(1f).fillMaxWidth(), compact = true)
+                    }
+                }
+            }
+        }
+
         else -> Column(Modifier.fillMaxSize().imePadding()) {
             ScreenArea(Modifier.fillMaxWidth().aspectRatio(aspect), overlay = false)
             Toolbar(Modifier.fillMaxWidth().padding(horizontal = 4.dp), Muted)
@@ -302,6 +341,11 @@ fun ScreenTab() {
     }
 }
 
+private val KEYS_HEIGHT = 124.dp
+
 object Ui {
     var fullscreen by mutableStateOf(false)
+
+    /** Window y (px) of the hinge while a foldable stands half open like a laptop, else null. */
+    var hingeY by mutableStateOf<Int?>(null)
 }

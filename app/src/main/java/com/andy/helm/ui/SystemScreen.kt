@@ -106,7 +106,8 @@ fun SystemScreen(toast: (String) -> Unit) {
     val s = stats
     fun d(k: String) = if (s != null && s.has(k) && !s.isNull(k)) s.optDouble(k) else Double.NaN
 
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+    @Composable
+    fun Stats(modifier: Modifier) = Column(modifier) {
         SectionTitle("Right now")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatCard(Icons.Filled.Speed, "CPU", if (d("cpu").isNaN()) "–" else "${d("cpu").toInt()}%",
@@ -129,7 +130,10 @@ fun SystemScreen(toast: (String) -> Unit) {
                 if (t < 0) "–" else "${t.toInt()}°C"
             }, "load ${if (d("load").isNaN()) "–" else String.format(Locale.US, "%.1f", d("load"))}", Modifier.weight(1f))
         }
+    }
 
+    @Composable
+    fun Actions(modifier: Modifier) = Column(modifier) {
         SectionTitle("Power")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PowerButton(Icons.Filled.Lock, "Lock", Modifier.weight(1f)) { Helm.power("lock"); haptic.tick() }
@@ -179,6 +183,16 @@ fun SystemScreen(toast: (String) -> Unit) {
                         color = Muted, fontSize = 12.sp)
                 }
             }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp)) {
+        if (isRoomy()) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Stats(Modifier.weight(1f))
+            Actions(Modifier.weight(1f))
+        } else {
+            Stats(Modifier)
+            Actions(Modifier)
         }
         androidx.compose.foundation.layout.Spacer(Modifier.size(24.dp))
     }

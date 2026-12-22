@@ -2,6 +2,8 @@
 
 package com.andy.helm.ui
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -88,6 +90,24 @@ import kotlin.math.min
 fun ControlScreen() {
     var showKeys by remember { mutableStateOf(false) }
     var showShortcuts by remember { mutableStateOf(false) }
+
+    if (isRoomy()) {
+        Column(Modifier.fillMaxSize().imePadding().padding(start = 4.dp, end = 12.dp, bottom = 12.dp)) {
+            Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Touchpad(Modifier.weight(1f).fillMaxWidth())
+                    MouseButtons(Modifier.fillMaxWidth().height(56.dp))
+                }
+                Column(Modifier.width(264.dp).fillMaxHeight()) {
+                    Shortcuts(Modifier.weight(1f).fillMaxWidth(), columns = 3)
+                    FilterChip(showKeys, { showKeys = !showKeys }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        label = { Text("Keyboard") }, leadingIcon = { Icon(Icons.Filled.Keyboard, null) })
+                }
+            }
+            if (showKeys) KeyInput(Modifier.padding(top = 8.dp), autoFocus = true)
+        }
+        return
+    }
 
     Column(Modifier.fillMaxSize().imePadding().padding(horizontal = 12.dp)) {
         Touchpad(Modifier.weight(1f).fillMaxWidth())
@@ -201,7 +221,7 @@ fun MouseButton(label: String, button: String, modifier: Modifier) {
 private data class Shortcut(val icon: ImageVector, val label: String, val keys: Array<String>)
 
 @Composable
-fun Shortcuts() {
+fun Shortcuts(modifier: Modifier = Modifier.fillMaxWidth().height(200.dp).padding(top = 8.dp), columns: Int = 4) {
     val haptic = LocalHapticFeedback.current
     val items = remember {
         listOf(
@@ -224,7 +244,7 @@ fun Shortcuts() {
         )
     }
     LazyVerticalGrid(
-        GridCells.Fixed(4), Modifier.fillMaxWidth().height(200.dp).padding(top = 8.dp),
+        GridCells.Fixed(columns), modifier,
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         items(items) { s ->

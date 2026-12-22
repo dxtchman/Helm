@@ -56,6 +56,7 @@ fun AppsScreen() {
     val commands by Helm.commands.collectAsState()
     val conn by Helm.state.collectAsState()
     val haptic = LocalHapticFeedback.current
+    val roomy = isRoomy()
     var query by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -71,13 +72,13 @@ fun AppsScreen() {
     val shown = apps?.filter { query.isBlank() || it.name.contains(query, ignoreCase = true) }
 
     LazyVerticalGrid(
-        GridCells.Adaptive(84.dp), Modifier.fillMaxSize(),
+        GridCells.Adaptive(if (roomy) 100.dp else 84.dp), Modifier.fillMaxSize(),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (commands.isNotEmpty()) {
             item(span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Your commands") }
-            items(commands, span = { GridItemSpan(maxLineSpan) }) { c ->
+            items(commands, span = { GridItemSpan(if (roomy) maxLineSpan / 2 else maxLineSpan) }) { c ->
                 Surface(color = Card, shape = RoundedCornerShape(14.dp), onClick = { Helm.runCommand(c.id); haptic.tick() }) {
                     Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)) {

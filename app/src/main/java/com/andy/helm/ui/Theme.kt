@@ -1,5 +1,6 @@
 package com.andy.helm.ui
 
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -57,6 +58,15 @@ private val scheme = darkColorScheme(
 fun HelmTheme(content: @Composable () -> Unit) {
     MaterialTheme(colorScheme = scheme, content = content)
 }
+
+/** Room for side-by-side layouts: an unfolded foldable or a tablet. Phones and cover screens are not. */
+@Composable
+fun isRoomy(): Boolean = LocalConfiguration.current.let { it.screenWidthDp >= 600 && it.screenHeightDp >= 480 }
+
+/** A phone (or cover screen) turned sideways: wide, but too short to stack anything. */
+@Composable
+fun isPhoneLandscape(): Boolean =
+    LocalConfiguration.current.let { it.screenWidthDp > it.screenHeightDp && it.screenHeightDp < 480 }
 
 fun HapticFeedback.tick() {
     if (Prefs.haptics) performHapticFeedback(HapticFeedbackType.TextHandleMove)

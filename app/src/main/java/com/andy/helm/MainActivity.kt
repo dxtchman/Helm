@@ -2,8 +2,19 @@
 
 package com.andy.helm
 
+import com.andy.helm.ui.isRoomy
+import com.andy.helm.ui.isPhoneLandscape
+import androidx.window.layout.WindowInfoTracker
+import androidx.window.layout.FoldingFeature
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.Lifecycle
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.WindowInsets
 import android.content.Intent
-import android.content.res.Configuration
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
@@ -49,7 +60,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.view.WindowCompat
@@ -87,7 +97,22 @@ class MainActivity : ComponentActivity() {
         Prefs.init(applicationContext)
         if (savedInstanceState == null) takeTab(intent)
         enableEdgeToEdge()
+        watchHinge()
         setContent { HelmTheme { HelmApp() } }
+    }
+
+    /** Tracks a foldable standing half open like a laptop (hinge running left to right). */
+    private fun watchHinge() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                WindowInfoTracker.getOrCreate(this@MainActivity).windowLayoutInfo(this@MainActivity).collect { info ->
+                    Ui.hingeY = info.displayFeatures.filterIsInstance<FoldingFeature>().firstOrNull {
+                        it.state == FoldingFeature.State.HALF_OPENED &&
+                            it.orientation == FoldingFeature.Orientation.HORIZONTAL
+                    }?.bounds?.top
+                }
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -115,7 +140,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun HelmApp() {
-        var tab by remember { mutableIntStateOf(0) }
+        var tab by rememberSaveable { mutableIntStateOf(0) }
         var settings by remember { mutableStateOf(!Prefs.paired) }
         val conn by Helm.state.collectAsState()
         val snack = remember { SnackbarHostState() }
@@ -127,9 +152,9 @@ class MainActivity : ComponentActivity() {
             if (Prefs.keepAwake) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         }
-        val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-        // On the Screen tab, landscape always goes edge to edge so the PC screen gets the full height
-        val full = (Ui.fullscreen || landscape) && tab == 1 && !settings
+        val roomy = isRoomy()
+        // On the Screen tab, a sideways phone always goes edge to edge so the PC screen gets the full height
+        val full = (Ui.fullscreen || isPhoneLandscape()) && tab == 1 && !settings
         LaunchedEffect(full) {
             val c = WindowCompat.getInsetsController(window, window.decorView)
             if (full) {
@@ -149,6 +174,11 @@ class MainActivity : ComponentActivity() {
         }
         BackHandler(settings && Prefs.paired) { settings = false }
         BackHandler(full) { if (Ui.fullscreen) Ui.fullscreen = false else tab = 0 }
+
+        val tabs = listOf(
+            Icons.Filled.Mouse to "Control", Icons.Filled.DesktopWindows to "Screen",
+            Icons.Filled.MusicNote to "Media", Icons.Filled.Apps to "Apps", Icons.Filled.Memory to "System"
+        )
 
         Scaffold(
             containerColor = Bg,
@@ -191,27 +221,33 @@ class MainActivity : ComponentActivity() {
                 )
             },
             bottomBar = {
-                if (!settings && !full) NavigationBar(containerColor = Bg) {
-                    val items = listOf(
-                        Icons.Filled.Mouse to "Control", Icons.Filled.DesktopWindows to "Screen",
-                        Icons.Filled.MusicNote to "Media", Icons.Filled.Apps to "Apps", Icons.Filled.Memory to "System"
-                    )
-                    items.forEachIndexed { i, (icon, label) ->
+                if (!settings && !full && !roomy) NavigationBar(containerColor = Bg) {
+                    tabs.forEachIndexed { i, (icon, label) ->
                         NavigationBarItem(tab == i, { tab = i }, icon = { Icon(icon, label) }, label = { Text(label) })
                     }
                 }
             }
         ) { pad ->
             val used = if (full) PaddingValues(0.dp) else pad
-            Box(Modifier.fillMaxSize().padding(used).consumeWindowInsets(used)) {
-                if (settings) {
-                    SettingsScreen(toast)
-                } else when (tab) {
-                    0 -> ControlScreen()
-                    1 -> ScreenTab()
-                    2 -> MediaScreen()
-                    3 -> AppsScreen()
-                    else -> SystemScreen(toast)
+            Row(Modifier.fillMaxSize().padding(used).consumeWindowInsets(used)) {
+                // Unfolded: tabs down the side, in reach of the left thumb, leaving the height to the content
+                if (roomy && !settings && !full) NavigationRail(
+                    Modifier.fillMaxHeight(), containerColor = Bg, windowInsets = WindowInsets(0, 0, 0, 0)
+                ) {
+                    tabs.forEachIndexed { i, (icon, label) ->
+                        NavigationRailItem(tab == i, { tab = i }, icon = { Icon(icon, label) }, label = { Text(label) })
+                    }
+                }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    if (settings) {
+                        SettingsScreen(toast)
+                    } else when (tab) {
+                        0 -> ControlScreen()
+                        1 -> ScreenTab()
+                        2 -> MediaScreen()
+                        3 -> AppsScreen()
+                        else -> SystemScreen(toast)
+                    }
                 }
             }
         }

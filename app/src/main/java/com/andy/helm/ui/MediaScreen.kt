@@ -2,6 +2,7 @@
 
 package com.andy.helm.ui
 
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -90,12 +91,10 @@ fun MediaScreen() {
     val hasPlayer = m != null && !m.isNull("player")
     val playing = m?.optString("status") == "Playing"
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
+    @Composable
+    fun Art(modifier: Modifier) {
         Box(
-            Modifier.widthIn(max = 340.dp).fillMaxWidth().aspectRatio(1f)
+            modifier.aspectRatio(1f)
                 .clip(RoundedCornerShape(24.dp)).background(Card),
             contentAlignment = Alignment.Center
         ) {
@@ -103,7 +102,10 @@ fun MediaScreen() {
             if (a != null) Image(a, null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             else Icon(Icons.Filled.MusicNote, null, tint = Muted.copy(alpha = 0.4f), modifier = Modifier.size(96.dp))
         }
-        Spacer(Modifier.height(20.dp))
+    }
+
+    @Composable
+    fun Controls(modifier: Modifier) = Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             if (hasPlayer) m!!.optString("title").ifBlank { "Unknown title" } else "Nothing playing on the PC",
             fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center,
@@ -151,6 +153,30 @@ fun MediaScreen() {
             FilledIconButton(onClick = { Helm.vol("up"); haptic.tick() }, colors = IconButtonDefaults.filledIconButtonColors(containerColor = CardHi)) {
                 Icon(Icons.AutoMirrored.Filled.VolumeUp, "Volume up")
             }
+        }
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val height = maxHeight
+        if (maxWidth >= 560.dp) {
+            // Unfolded or sideways: art beside the controls, so nothing needs scrolling
+            Row(
+                Modifier.fillMaxSize().padding(horizontal = 20.dp),
+                horizontalArrangement = Arrangement.spacedBy(28.dp), verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Art(Modifier.widthIn(max = minOf(420.dp, height - 24.dp)).fillMaxWidth())
+                }
+                Controls(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp))
+            }
+        } else Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            // Short, wide cover screens: shrink the art so the volume stays in view
+            Art(Modifier.widthIn(max = minOf(340.dp, maxOf(160.dp, height - 370.dp))).fillMaxWidth())
+            Spacer(Modifier.height(20.dp))
+            Controls(Modifier.fillMaxWidth())
         }
     }
 }

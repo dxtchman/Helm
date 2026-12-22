@@ -46,7 +46,9 @@ jobs:
           name: helm
           path: out/*
 
+      # Other branches only build: their APK is in the run's "helm" artifact
       - name: Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
