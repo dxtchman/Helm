@@ -9,6 +9,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -94,9 +95,13 @@ fun ControlScreen() {
     if (isRoomy()) {
         Column(Modifier.fillMaxSize().imePadding().padding(start = 4.dp, end = 12.dp, bottom = 12.dp)) {
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Touchpad(Modifier.weight(1f).fillMaxWidth())
-                    MouseButtons(Modifier.fillMaxWidth().height(56.dp))
+                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                    // With the phone keyboard up, the trackpad gets all the height that's left (tapping still clicks)
+                    val short = maxHeight < 220.dp
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Touchpad(Modifier.weight(1f).fillMaxWidth(), compact = short)
+                        if (!short) MouseButtons(Modifier.fillMaxWidth().height(56.dp))
+                    }
                 }
                 Column(Modifier.width(264.dp).fillMaxHeight()) {
                     Shortcuts(Modifier.weight(1f).fillMaxWidth(), columns = 3)
@@ -283,14 +288,14 @@ fun KeyInput(modifier: Modifier = Modifier, autoFocus: Boolean = false) {
     }
 
     Column(modifier) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
+        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically,
+            contentPadding = PaddingValues(bottom = 6.dp)) {
             items(MODS) { (label, sym) ->
                 FilterChip(sym in mods, { if (sym in mods) mods.remove(sym) else mods.add(sym); haptic.tick() },
                     label = { Text(label) })
             }
             items(KEYS) { (label, sym) ->
-                Surface(color = CardHi, shape = RoundedCornerShape(8.dp), onClick = { sendKey(sym) },
-                    modifier = Modifier.padding(top = 8.dp)) {
+                Surface(color = CardHi, shape = RoundedCornerShape(8.dp), onClick = { sendKey(sym) }) {
                     Box(Modifier.padding(horizontal = 12.dp).height(32.dp), contentAlignment = Alignment.Center) {
                         Text(label, fontSize = 13.sp)
                     }

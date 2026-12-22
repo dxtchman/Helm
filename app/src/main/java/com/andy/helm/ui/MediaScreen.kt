@@ -174,7 +174,7 @@ fun MediaScreen() {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             // Short, wide cover screens: shrink the art so the volume stays in view
-            Art(Modifier.widthIn(max = minOf(340.dp, maxOf(160.dp, height - 370.dp))).fillMaxWidth())
+            Art(Modifier.widthIn(max = minOf(340.dp, maxOf(140.dp, height - 400.dp))).fillMaxWidth())
             Spacer(Modifier.height(20.dp))
             Controls(Modifier.fillMaxWidth())
         }

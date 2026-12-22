@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as values/themes.xml, plus a dark launch screen (white by default on a phone in light mode) -->
+    <style name="Theme.Helm" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E0F13</item>
+        <item name="android:statusBarColor">#0E0F13</item>
+        <item name="android:navigationBarColor">#0E0F13</item>
+        <item name="android:windowSplashScreenBackground">#0E0F13</item>
+    </style>
+</resources>

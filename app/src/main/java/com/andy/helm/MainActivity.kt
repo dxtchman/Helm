@@ -15,9 +15,11 @@ import androidx.compose.material3.NavigationRail
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.WindowInsets
 import android.content.Intent
+import android.graphics.Color
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -96,7 +98,9 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Prefs.init(applicationContext)
         if (savedInstanceState == null) takeTab(intent)
-        enableEdgeToEdge()
+        // The app is always dark, so the bars need light icons even when the phone is in light mode
+        val bars = SystemBarStyle.dark(Color.TRANSPARENT)
+        enableEdgeToEdge(bars, bars)
         watchHinge()
         setContent { HelmTheme { HelmApp() } }
     }
