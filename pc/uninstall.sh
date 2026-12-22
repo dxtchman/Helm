@@ -9,4 +9,8 @@ if [[ "${1:-}" == "--purge" ]]; then rm -rf ~/.config/helm; fi
 if systemctl is-active --quiet firewalld; then
   sudo firewall-cmd --permanent --remove-port=8765/tcp >/dev/null 2>&1 && sudo firewall-cmd --reload >/dev/null
 fi
+if [[ -e /etc/systemd/system/helm-killswitch.service ]]; then
+  sudo rm -f /usr/local/libexec/helm-killswitch /etc/systemd/system/helm-killswitch.service \
+    /etc/polkit-1/rules.d/49-helm-killswitch.rules && sudo systemctl daemon-reload
+fi
 echo "Helm removed."

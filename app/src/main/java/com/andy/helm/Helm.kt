@@ -31,6 +31,8 @@ import org.json.JSONObject
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.net.Socket
+import javax.net.SocketFactory
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -61,6 +63,9 @@ object Helm {
     val cmdResult = MutableSharedFlow<Pair<String, String>>(extraBufferCapacity = 4)
 
     private val http = OkHttpClient.Builder()
+        // No Nagle: tiny mouse messages go out at once instead of waiting
+        // for the PC's (delayed) ACK, which made the pointer trail behind.
+        .socketFactory(NoDelaySocketFactory)
         .connectTimeout(4, TimeUnit.SECONDS)
         .pingInterval(15, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.SECONDS)
@@ -76,11 +81,13 @@ object Helm {
 
     init {
         scope.launch(Dispatchers.Default) {
-            for (bytes in frames) {
+            for (first in frames) {
+                // Only decode the newest frame; older ones are already stale.
+                var bytes = first
+                while (true) bytes = frames.tryReceive().getOrNull() ?: break
                 val arr = bytes.toByteArray()
                 val bmp = BitmapFactory.decodeByteArray(arr, 0, arr.size)
                 if (bmp != null && screenReq != null) frame.value = bmp.asImageBitmap()
-                ws?.send("""{"t":"ack"}""")
             }
         }
     }
@@ -165,6 +172,8 @@ object Helm {
             }
 
             override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                // Ack on arrival so the PC sends the next frame while this one decodes.
+                webSocket.send("""{"t":"ack"}""")
                 frames.trySend(bytes)
             }
 
@@ -248,6 +257,7 @@ object Helm {
     fun vol(a: String) = send(msg("vol").put("a", a))
     fun volSet(v: Float) = send(msg("vol").put("set", v.toDouble()))
     fun power(a: String) = send(msg("power").put("a", a))
+    fun killswitch() = send(msg("killswitch"))
     fun requestApps() = send(msg("apps"))
     fun launch(id: String) = send(msg("launch").put("id", id))
     fun runCommand(id: String) = send(msg("run").put("id", id))
@@ -266,9 +276,9 @@ object Helm {
     fun screen(on: Boolean, quality: Int = Prefs.quality) {
         if (on) {
             val (w, q, fps) = when (quality) {
-                0 -> Triple(960, 40, 12)
-                2 -> Triple(1920, 70, 30)
-                else -> Triple(1280, 55, 20)
+                0 -> Triple(960, 40, 20)
+                2 -> Triple(1920, 70, 60)
+                else -> Triple(1280, 55, 30)
             }
             val req = msg("screen").put("on", true).put("w", w).put("q", q).put("fps", fps)
             screenReq = req
@@ -360,4 +370,17 @@ object Helm {
 fun JSONArray?.objects(): List<JSONObject> {
     if (this == null) return emptyList()
     return (0 until length()).mapNotNull { optJSONObject(it) }
+}
+
+/** Plain sockets with TCP_NODELAY on (TLS wraps these, so HTTPS gets it too). */
+private object NoDelaySocketFactory : SocketFactory() {
+    private val base: SocketFactory = getDefault()
+    private fun Socket.noDelay(): Socket = apply { tcpNoDelay = true }
+    override fun createSocket(): Socket = base.createSocket().noDelay()
+    override fun createSocket(host: String?, port: Int): Socket = base.createSocket(host, port).noDelay()
+    override fun createSocket(host: String?, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+        base.createSocket(host, port, localHost, localPort).noDelay()
+    override fun createSocket(host: InetAddress?, port: Int): Socket = base.createSocket(host, port).noDelay()
+    override fun createSocket(address: InetAddress?, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+        base.createSocket(address, port, localAddress, localPort).noDelay()
 }

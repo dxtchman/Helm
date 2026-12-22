@@ -1,0 +1,11 @@
+# Helm killswitch: wipes disk-encryption keys from memory, then powers off.
+# Started by the Helm agent (allowed by /etc/polkit-1/rules.d/49-helm-killswitch.rules).
+[Unit]
+Description=Helm killswitch (wipe keys, power off)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/libexec/helm-killswitch
+# Lets the helper reach root's user keyring, where cached LUKS passphrases live.
+KeyringMode=shared
+TimeoutStartSec=120

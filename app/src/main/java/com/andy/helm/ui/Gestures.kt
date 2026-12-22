@@ -41,6 +41,7 @@ fun Modifier.touchGestures(handler: TouchHandler): Modifier = pointerInput(handl
         var prevSpread = 0f
         var spreadAtChange = 0f
         var total = Offset.Zero
+        var preSteps = 0
         var wentUp = false
         down.consume()
 
@@ -95,10 +96,18 @@ fun Modifier.touchGestures(handler: TouchHandler): Modifier = pointerInput(handl
                     dragging = true
                     dragFingers = count
                     handler.onDragStart(centroid, count, held)
+                    // Replay the movement made while still inside the touch slop, at the pace it
+                    // was made, so the pointer doesn't lag behind the finger at the start.
+                    val pre = total - delta
+                    if (preSteps > 0 && pre.getDistance() > 0f) {
+                        val step = pre / preSteps.toFloat()
+                        repeat(preSteps) { handler.onDrag(step, count, centroid, held) }
+                    }
                 }
                 handler.onDrag(delta, count, centroid, held)
                 if (count >= 2 && prevSpread > 1f && spread > 1f) handler.onPinch(spread / prevSpread, centroid)
             }
+            if (!moved) preSteps++
             prevCentroid = centroid
             prevSpread = spread
             event.changes.forEach { it.consume() }

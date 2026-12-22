@@ -22,6 +22,9 @@ EOF
 chmod 755 ~/.local/bin/helm
 install -m 644 helm.service ~/.config/systemd/user/helm.service
 
+echo "==> Setting up the killswitch (wipe keys + power off, from the phone)"
+./install-killswitch.sh
+
 echo "==> Setting up the rescue path (Claude RC + watchdog, see RESCUE.md)"
 ./install-rescue.sh --no-restart-helm
 

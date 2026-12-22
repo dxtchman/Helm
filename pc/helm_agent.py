@@ -30,7 +30,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "helm"
 CONFIG = CONFIG_DIR / "config.json"
 PAIR_FILE = CONFIG_DIR / "pair.json"
@@ -407,6 +407,8 @@ class Screen:
         self.subscribers = set()
         self.error = ""
         self._gst = None
+        self._gap = 0.05
+        self._last_sample = 0.0
 
     def _gst_mod(self):
         if self._gst is None:
@@ -449,8 +451,14 @@ class Screen:
         h = max(2, round(w * sh / sw) // 2 * 2)
         q = max(10, min(95, s["q"]))
         fps = max(2, min(60, s["fps"]))
+        # No videorate: it holds each frame until the next one arrives, and KWin only sends
+        # frames on change, so the last cursor position showed up late. Instead a leaky
+        # queue keeps only the newest frame, and _on_sample paces the encoder to fps.
+        self._gap = 1.0 / fps
+        self._last_sample = 0.0
         desc = (f"pipewiresrc fd={fd} path={node} always-copy=true do-timestamp=true keepalive-time=500 "
-                f"! videorate drop-only=true max-rate={fps} ! videoconvert ! videoscale "
+                f"! queue max-size-buffers=1 max-size-bytes=0 max-size-time=0 leaky=downstream "
+                f"! videoconvert n-threads=4 ! videoscale n-threads=4 "
                 f"! video/x-raw,width={w},height={h},pixel-aspect-ratio=1/1 ! jpegenc quality={q} "
                 f"! appsink name=sink emit-signals=true max-buffers=1 drop=true sync=false")
         log.info("screen pipeline: %s", desc)
@@ -477,6 +485,13 @@ class Screen:
             buf.unmap(info)
             size = (caps.get_value("width"), caps.get_value("height"))
             self.agent.aloop.call_soon_threadsafe(self._set_frame, data, size)
+        # Pace to fps by holding this streaming thread after the frame is out. Meanwhile
+        # the leaky queue swaps in newer frames, so the next one sent is the latest and
+        # the final position after a movement is never dropped.
+        wait = self._gap - (time.monotonic() - self._last_sample)
+        if wait > 0:
+            time.sleep(min(wait, 0.5))
+        self._last_sample = time.monotonic()
         return Gst.FlowReturn.OK
 
     def _on_error(self, _bus, msg):
@@ -951,7 +966,9 @@ class Client:
         while True:
             await self.frame_event.wait()
             self.frame_event.clear()
-            while self.screen_on and self.inflight >= 2:
+            # One frame in flight: the phone acks on arrival, so this keeps the network
+            # from queueing stale frames (lag) while still sending as fast as it can.
+            while self.screen_on and self.inflight >= 1:
                 self.ack_event.clear()
                 try:
                     await asyncio.wait_for(self.ack_event.wait(), 3)
@@ -1083,6 +1100,8 @@ class Client:
             await self.volume(d)
         elif t == "power":
             await self.power(d["a"])
+        elif t == "killswitch":
+            await self.killswitch()
         elif t == "apps":
             apps = await a.aloop.run_in_executor(None, a.apps.list)
             await self._send({"t": "apps", "list": apps})
@@ -1162,6 +1181,47 @@ class Client:
         else:
             raise RuntimeError("unknown power action")
         await self._send({"t": "toast", "msg": f"{action.capitalize()} sent"})
+
+    async def killswitch(self):
+        """Lock, wipe the keys this user holds in memory, then hand over to the
+        root helper (helm-killswitch.service), which closes the encrypted
+        volumes (wiping their keys) and powers off. Never touches anything else."""
+        log.warning("KILLSWITCH from %s", self.device.get("name"))
+        await self._send({"t": "toast", "msg": "Killswitch: wiping keys and powering off"})
+        g, d, loop = self.agent.g, self.agent.desktop, self.agent.aloop
+
+        def bus(name, path, iface, method):
+            try:
+                g.call(name, path, iface, method, None, None, timeout=3000)
+            except Exception as e:
+                log.info("killswitch: %s.%s: %s", iface, method, e)
+
+        steps = [
+            lambda: d.lock(),
+            lambda: bus("org.kde.kwalletd6", "/modules/kwalletd6", "org.kde.KWallet", "closeAllWallets"),
+            lambda: bus("org.kde.klipper", "/klipper", "org.kde.klipper.klipper", "clearClipboardHistory"),
+        ]
+        for step in steps:
+            try:
+                await loop.run_in_executor(None, step)
+            except Exception as e:
+                log.info("killswitch: %s", e)
+
+        runtime = os.environ.get("XDG_RUNTIME_DIR", f"/run/user/{os.getuid()}")
+        socks = {os.environ.get("SSH_AUTH_SOCK"), f"{runtime}/ssh-agent.socket"}
+        for sock in filter(None, socks):
+            if os.path.exists(sock):
+                await run_cmd(["env", f"SSH_AUTH_SOCK={sock}", "ssh-add", "-D"], timeout=5)
+        for cmd in (["gpgconf", "--kill", "all"], ["keyctl", "clear", "@u"]):
+            if shutil.which(cmd[0]):
+                await run_cmd(cmd, timeout=5)
+
+        code, out = await run_cmd(["systemctl", "start", "--no-block", "helm-killswitch.service"], timeout=10)
+        if code != 0:
+            log.error("killswitch helper didn't start (%s); plain power-off instead", out.strip())
+            await self._send({"t": "error", "msg": "Killswitch helper isn't installed (run pc/install-killswitch.sh). "
+                                                   "Powering off without closing the encrypted drives first."})
+            await run_cmd(["systemctl", "poweroff", "-i"], timeout=10)
 
 
 # ---------------------------------------------------------------- agent / http

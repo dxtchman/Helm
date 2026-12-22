@@ -24,7 +24,7 @@ jobs:
       - name: Check the PC agent
         run: |
           python3 -m py_compile pc/helm_agent.py
-          bash -n pc/helm-rescue pc/install-rescue.sh pc/install.sh pc/update.sh pc/uninstall.sh
+          bash -n pc/helm-rescue pc/install-rescue.sh pc/install.sh pc/update.sh pc/uninstall.sh pc/helm-killswitch pc/install-killswitch.sh
 
       - name: Build APK
         run: ./gradlew --no-daemon assembleRelease
@@ -36,8 +36,9 @@ jobs:
           mkdir -p staging/helm-pc
           cp pc/helm_agent.py pc/install.sh pc/uninstall.sh pc/update.sh pc/install-rescue.sh pc/helm-rescue \
              pc/helm.service pc/helm-login.service pc/claude-rc.service pc/helm-watchdog.service pc/helm-watchdog.timer \
+             pc/helm-killswitch pc/helm-killswitch.service pc/49-helm-killswitch.rules pc/install-killswitch.sh \
              RESCUE.md staging/helm-pc/
-          chmod +x staging/helm-pc/*.sh staging/helm-pc/helm-rescue
+          chmod +x staging/helm-pc/*.sh staging/helm-pc/helm-rescue staging/helm-pc/helm-killswitch
           tar -czf out/helm-pc.tar.gz -C staging helm-pc
 
       - uses: actions/upload-artifact@v4

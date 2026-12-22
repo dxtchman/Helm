@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.Dangerous
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Lock
@@ -92,6 +93,7 @@ fun SystemScreen(toast: (String) -> Unit) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     var confirm by remember { mutableStateOf<Pair<String, String>?>(null) }
+    var confirmKill by remember { mutableStateOf(false) }
 
     DisposableEffect(conn.status) {
         if (conn.status == Status.Connected) Helm.subscribeStats(true)
@@ -144,6 +146,19 @@ fun SystemScreen(toast: (String) -> Unit) {
             }
         }
 
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), onClick = { confirmKill = true },
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+            Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Filled.Dangerous, null, tint = Bad)
+                Column {
+                    Text("Killswitch", color = Bad)
+                    Text("Lock, wipe keys from memory, close the encrypted drives and power off now.",
+                        color = Muted, fontSize = 12.sp)
+                }
+            }
+        }
+
         SectionTitle("Clipboard")
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PowerButton(Icons.Filled.Upload, "Phone → PC", Modifier.weight(1f)) {
@@ -174,6 +189,25 @@ fun SystemScreen(toast: (String) -> Unit) {
             title = { Text(text) },
             confirmButton = { TextButton(onClick = { Helm.power(action); haptic.thunk(); confirm = null }) { Text("Yes") } },
             dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } }
+        )
+    }
+
+    if (confirmKill) {
+        AlertDialog(
+            onDismissRequest = { confirmKill = false },
+            icon = { Icon(Icons.Filled.Dangerous, null, tint = Bad) },
+            title = { Text("Trigger the killswitch?") },
+            text = {
+                Text("The PC locks, forgets SSH, GPG and wallet keys, kills whatever is using the encrypted " +
+                    "drives, closes them and powers off. Unsaved work is lost. Only Wake from home turns it back on, " +
+                    "and you'll need the disk password at the PC.")
+            },
+            confirmButton = {
+                TextButton(onClick = { Helm.killswitch(); haptic.thunk(); confirmKill = false }) {
+                    Text("Wipe and power off", color = Bad)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmKill = false }) { Text("Cancel") } }
         )
     }
 }

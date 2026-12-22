@@ -1,0 +1,108 @@
+#!/bin/bash
+# Helm killswitch, root half. Started by helm-killswitch.service when the phone
+# sends "killswitch" (the agent has already wiped the user-level keys).
+#
+#   1. sync, then forget LUKS passphrases cached in the kernel keyring
+#   2. every encrypted volume except the one / runs on: stop what uses it,
+#      unmount it and close it, which wipes its key from kernel memory.
+#      A volume that won't unmount is luksSuspend-ed instead: its key is wiped
+#      and its I/O frozen.
+#   3. power off. The root volume's key is wiped when shutdown tears it down
+#      at the very end (dracut's shutdown), then RAM loses power.
+#
+# It never touches anything that isn't a dm-crypt volume, and never anything in
+# PROTECT (below), or a volume one of those lives on.
+#
+# Usage: helm-killswitch [--dry-run]   (--dry-run lists the plan, changes nothing,
+#                                        works without root)
+set -u
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+
+# Mount points the killswitch must never unmount or touch. Add to this list in
+# /etc/helm-killswitch.conf with: PROTECT+=(/some/path)
+PROTECT=(/mnt/MaSS)
+[[ -r /etc/helm-killswitch.conf ]] && . /etc/helm-killswitch.conf
+
+DRY=0; [[ ${1:-} == --dry-run ]] && DRY=1
+log() { echo "helm-killswitch: $*"; }
+run() { if ((DRY)); then log "would run: $*"; else timeout 15 "$@"; fi; }
+
+log "triggered$( ((DRY)) && echo ' (dry run)')"
+((DRY)) || sync
+
+# 1. Cached passphrases (systemd-cryptsetup keeps them in root's user keyring).
+if ! ((DRY)) && command -v keyctl >/dev/null; then
+  keyctl purge -s user cryptsetup >/dev/null 2>&1
+  keyctl clear @u >/dev/null 2>&1
+fi
+
+# Block devices (dm-N names) under the root fs, swap, and every protected mount:
+# those are never closed.
+keep=()
+holders_of() {  # dm-N names of the device and everything it's stacked on
+  local dev; dev=$(realpath "$1" 2>/dev/null) || return
+  lsblk -nsro KNAME "$dev" 2>/dev/null | grep '^dm-'
+}
+for src in "$(findmnt -nvo SOURCE /)" $(awk 'NR>1 && $1 ~ /^\/dev\// {print $1}' /proc/swaps); do
+  keep+=($(holders_of "$src"))
+done
+for p in "${PROTECT[@]}"; do
+  src=$(findmnt -nvo SOURCE --mountpoint "$p" 2>/dev/null) && keep+=($(holders_of "$src"))
+done
+is_kept() { local k; for k in "${keep[@]}"; do [[ $k == "$1" ]] && return 0; done; return 1; }
+is_protected() {  # mount point is, or is under, or contains a protected path
+  local p; for p in "${PROTECT[@]}"; do
+    [[ $1 == "$p" || $1 == "$p"/* || $p == "$1"/* || $1 == / ]] && return 0
+  done; return 1
+}
+
+# 2. The other encrypted volumes.
+vols=() targets=()
+for d in /sys/block/dm-*; do
+  [[ -r $d/dm/uuid ]] || continue
+  [[ $(<"$d/dm/uuid") == CRYPT-* ]] || continue
+  k=${d##*/}
+  if is_kept "$k"; then log "keeping $(<"$d/dm/name") (root, swap or protected)"; continue; fi
+  vols+=("$(<"$d/dm/name")")
+  # Match on the source device: btrfs reports an anonymous MAJ:MIN.
+  while read -r t src; do
+    [[ $src == /dev/* && $(realpath "$(printf '%b' "$src")" 2>/dev/null) == /dev/$k ]] && targets+=("$t")
+  done < <(findmnt -rnvo TARGET,SOURCE)
+done
+# btrfs spanning several volumes shows up under one of them only; that's fine,
+# unmounting it frees them all.
+
+# Deepest mount points first.
+mapfile -t targets < <(printf '%s\n' "${targets[@]}" | awk 'NF' | sort -u | awk '{print length, $0}' | sort -rn | cut -d' ' -f2-)
+todo=()
+for t in "${targets[@]}"; do
+  t=$(printf '%b' "$t")   # findmnt -r escapes spaces as \x20
+  if is_protected "$t"; then
+    log "not unmounting $t (protected); its volume gets suspended instead"
+  else
+    todo+=("$t")
+  fi
+done
+# Stop everything using them: TERM all at once, a moment to exit, then KILL.
+for t in "${todo[@]}"; do run fuser -kmM -TERM "$t" >/dev/null 2>&1; done
+((DRY || ${#todo[@]} == 0)) || sleep 2
+for t in "${todo[@]}"; do run fuser -kmM -KILL "$t" >/dev/null 2>&1; done
+((DRY || ${#todo[@]} == 0)) || sleep 0.5
+for t in "${todo[@]}"; do
+  log "unmounting $t"
+  run umount "$t" || log "couldn't unmount $t; its volume gets suspended instead"
+done
+
+for v in "${vols[@]}"; do
+  if run cryptsetup close "$v"; then
+    log "closed $v (key wiped)"
+  elif run cryptsetup luksSuspend "$v"; then
+    log "suspended $v (key wiped, I/O frozen)"
+  else
+    log "FAILED to close or suspend $v"
+  fi
+done
+
+# 3. Power off. Always, whatever happened above.
+log "powering off"
+if ((DRY)); then log "would run: systemctl poweroff"; else systemctl --no-block --no-wall poweroff; fi

@@ -77,6 +77,20 @@ Long-press your home screen → Widgets → Helm:
 
 Wake uses Wake-on-LAN, so it only works on your home Wi-Fi. Widgets make their own short connection, so they work with the app closed: the home address on Wi-Fi, the away address otherwise. They refresh every 30 minutes, when you tap them, and when you leave the app. Screen peek needs the PC agent from the same release.
 
+## Killswitch
+
+System tab → **Killswitch** (red, under Power) locks the PC, wipes keys from memory and powers it off right away:
+
+1. **On the phone's say-so, as you:** locks the screen, closes KDE Wallet, clears the clipboard history, removes keys from ssh-agent (`ssh-add -D`), stops gpg-agent (which wipes its cached passphrases) and clears your kernel keyring.
+2. **As root** (`helm-killswitch.service`): forgets LUKS passphrases cached in the kernel keyring, then for every encrypted volume other than the one `/` runs on: stops whatever uses it, unmounts it and closes it, which wipes its key. A volume that won't unmount is `luksSuspend`-ed instead (key wiped, I/O frozen).
+3. **Powers off.** The root volume's key is wiped when shutdown tears it down at the end, then RAM loses power.
+
+It only acts on dm-crypt volumes, and never on anything listed in `PROTECT`, which is `/mnt/MaSS` by default. To protect more, put `PROTECT+=(/some/mount)` in `/etc/helm-killswitch.conf`. To see what it would do right now without changing anything, run `/usr/local/libexec/helm-killswitch --dry-run`.
+
+The installer sets up the root half. On an existing install, run `./pc/install-killswitch.sh` once; it asks for your password. A polkit rule lets Helm start that one service and nothing else. Without it, the button still locks the PC, wipes your keys and powers off, but it doesn't close the encrypted drives first.
+
+Unsaved work is lost. Programs using the encrypted drives are killed, not asked to quit. Turning the PC back on takes Wake (from home) and the disk password at the PC.
+
 ## When Claude stops
 
 If Claude Code crashes, gets killed when memory runs out, the desktop app quits, or the PC reboots, you can still get Claude back from your phone:
@@ -97,6 +111,7 @@ If Claude Code crashes, gets killed when memory runs out, the desktop app quits,
 | `helm approve` | Show the KDE permission prompt again |
 | `helm reset-permission` | Forget the saved permission |
 | `helm status` | Show the service status |
+| `/usr/local/libexec/helm-killswitch --dry-run` | Show what the killswitch would close (changes nothing) |
 | `~/.local/share/helm/helm-rescue status` | Show Claude RC, Helm, the tunnel and the watchdog ([RESCUE.md](RESCUE.md)) |
 | `~/.local/share/helm/helm-rescue rc-restart` | Restart Claude RC |
 | `journalctl --user -u helm -f` | Watch the logs |
