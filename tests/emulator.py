@@ -130,8 +130,10 @@ def dump():
 
 def size():
     """Pixels of the active screen, as apps see it now."""
-    m = re.findall(r"cur=(\d+)x(\d+)", adb("shell", "dumpsys", "window", "displays"))
-    return int(m[0][0]), int(m[0][1])
+    # Display 0 only: scrcpy's own hidden display, in the video's size, is in this list too
+    t = adb("shell", "dumpsys", "window", "displays")
+    m = re.search(r"mDisplayId=0\b.*?cur=(\d+)x(\d+)", t, re.S)
+    return int(m.group(1)), int(m.group(2))
 
 
 def allow(kind):
