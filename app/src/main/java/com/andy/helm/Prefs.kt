@@ -38,6 +38,10 @@ object Prefs {
         private set
     var screenPad by mutableStateOf(true)
         private set
+    var mirror by mutableStateOf(true)
+        private set
+    var mirrorAway by mutableStateOf(true)
+        private set
 
     fun init(ctx: Context) {
         sp = ctx.getSharedPreferences("helm", Context.MODE_PRIVATE)
@@ -54,6 +58,8 @@ object Prefs {
         quality = sp.getInt("quality", 1)
         touchMode = sp.getBoolean("touchMode", true)
         screenPad = sp.getBoolean("screenPad", true)
+        mirror = sp.getBoolean("mirror", true)
+        mirrorAway = sp.getBoolean("mirrorAway", true)
     }
 
     val paired get() = token.isNotEmpty()
@@ -80,6 +86,11 @@ object Prefs {
         if (m.isNotEmpty() && m != mac) { mac = m; sp.edit().putString("mac", m).apply() }
     }
 
+    /** The PC knows its own away address, so the phone follows when that moves to another server. */
+    fun updateAway(a: String) {
+        if (a.isNotBlank() && a != away) { away = a; sp.edit().putString("away", a).apply() }
+    }
+
     fun unpair() {
         token = ""
         sp.edit().remove("token").apply()
@@ -92,5 +103,7 @@ object Prefs {
     fun saveKeepAwake(v: Boolean) { keepAwake = v; sp.edit().putBoolean("keepAwake", v).apply() }
     fun saveQuality(v: Int) { quality = v; sp.edit().putInt("quality", v).apply() }
     fun saveTouchMode(v: Boolean) { touchMode = v; sp.edit().putBoolean("touchMode", v).apply() }
+    fun saveMirror(v: Boolean) { mirror = v; sp.edit().putBoolean("mirror", v).apply() }
+    fun saveMirrorAway(v: Boolean) { mirrorAway = v; sp.edit().putBoolean("mirrorAway", v).apply() }
     fun saveScreenPad(v: Boolean) { screenPad = v; sp.edit().putBoolean("screenPad", v).apply() }
 }

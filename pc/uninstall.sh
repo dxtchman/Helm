@@ -4,6 +4,7 @@ set -u
 systemctl --user disable --now helm-watchdog.timer helm.service helm-login.service claude-rc.service 2>/dev/null
 rm -f ~/.config/systemd/user/{helm,helm-login,claude-rc,helm-watchdog}.service ~/.config/systemd/user/helm-watchdog.timer ~/.local/bin/helm
 rm -rf ~/.local/share/helm
+rm -f ~/.local/share/applications/helm-phone.desktop ~/.local/share/icons/hicolor/scalable/apps/helm-phone.svg
 systemctl --user daemon-reload
 if [[ "${1:-}" == "--purge" ]]; then rm -rf ~/.config/helm; fi
 if systemctl is-active --quiet firewalld; then

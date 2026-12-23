@@ -35,10 +35,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.andy.helm.Helm
+import com.andy.helm.LinkService
+import com.andy.helm.Mirror
 import com.andy.helm.Prefs
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -46,6 +51,9 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(toast: (String) -> Unit) {
     val scope = rememberCoroutineScope()
+    val ctx = LocalContext.current
+    var canMirror by remember { mutableStateOf(Mirror.permitted(ctx)) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { canMirror = Mirror.permitted(ctx) }
     var home by remember { mutableStateOf(Prefs.home) }
     var away by remember { mutableStateOf(Prefs.away) }
     var code by remember { mutableStateOf("") }
@@ -79,7 +87,7 @@ fun SettingsScreen(toast: (String) -> Unit) {
                             scope.launch {
                                 val err = Helm.pair(home, code)
                                 busy = false
-                                if (err == null) { code = ""; toast("Paired!"); Helm.reconnect() } else pairError = err
+                                if (err == null) { code = ""; away = Prefs.away; toast("Paired!"); Helm.reconnect() } else pairError = err
                             }
                         } else {
                             toast("Saved"); Helm.reconnect()
@@ -88,6 +96,27 @@ fun SettingsScreen(toast: (String) -> Unit) {
                     if (Prefs.paired) OutlinedButton(onClick = { Prefs.unpair(); Helm.disconnect(); toast("Unpaired") }) {
                         Text("Unpair")
                     }
+                }
+            }
+        }
+
+        SectionTitle("This phone on your PC")
+        Surface(color = Card, shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                if (canMirror) {
+                    ToggleRow("Let my PC open this phone", "Turns on wireless debugging by itself at home. " +
+                        "Only computers you paired can connect.", Prefs.mirror) {
+                        Prefs.saveMirror(it)
+                        if (!it) Mirror.turnOff(ctx)
+                        Mirror.sync(ctx)
+                    }
+                    if (Prefs.mirror && LinkService.allowed(ctx)) {
+                        ToggleRow("Also away from home", "Keeps a small connection to your PC through your VPS.",
+                            Prefs.mirrorAway) { Prefs.saveMirrorAway(it); Mirror.sync(ctx) }
+                    }
+                } else {
+                    Text("Open Helm Phone on your PC to see and use this phone there. It shows you how to set it up.",
+                        color = Muted, fontSize = 13.sp)
                 }
             }
         }

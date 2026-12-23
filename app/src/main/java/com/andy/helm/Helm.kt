@@ -157,6 +157,7 @@ object Helm {
                     }
                     "ok" -> {
                         Prefs.updateFromPc(m.optString("name"), m.optString("mac"))
+                        Prefs.updateAway(m.optString("away"))
                         m.optJSONArray("commands")?.let { Prefs.saveCommands(it.toString()) }
                         commands.value = m.optJSONArray("commands").objects().map {
                             PcCommand(it.optString("id"), it.optString("name"), it.optString("icon"))
@@ -303,6 +304,7 @@ object Helm {
                     val j = JSONObject(r.body?.string() ?: "{}")
                     if (!r.isSuccessful) return@withContext j.optString("error", "Pairing failed (${r.code})")
                     Prefs.setPairing(j.getString("token"), j.optString("name"), j.optString("mac"))
+                    Prefs.updateAway(j.optString("away"))
                     null
                 }
         } catch (e: Exception) {
@@ -341,9 +343,9 @@ object Helm {
         return a.removeSuffix("/ws")
     }
 
-    private fun wsUrl(addr: String) = httpBase(addr) + "/ws"
+    fun wsUrl(addr: String) = httpBase(addr) + "/ws"
 
-    private fun hmac(key: String, data: String): String {
+    fun hmac(key: String, data: String): String {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(key.toByteArray(), "HmacSHA256"))
         return mac.doFinal(data.toByteArray()).joinToString("") { "%02x".format(it) }

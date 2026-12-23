@@ -11,6 +11,7 @@ Commands:
   helm approve        show KDE's permission dialog now (do this at the PC)
   helm devices        list paired phones
   helm revoke NAME    unpair a phone
+  helm phone          open the phone in a window (Helm Phone)
   helm status         show service status
 """
 
@@ -30,7 +31,7 @@ import threading
 import time
 from pathlib import Path
 
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", str(Path.home() / ".config"))) / "helm"
 CONFIG = CONFIG_DIR / "config.json"
 PAIR_FILE = CONFIG_DIR / "pair.json"
@@ -45,6 +46,8 @@ DEFAULT_CONFIG = {
     "keep_session": True,
     "devices": [],
     "restore_token": "",
+    "away": "",  # public https address (through your VPS); phones pick it up by themselves
+    "phone_port": 8766,  # local only: Helm Phone's way to a phone that is away
     "commands": [
         {"id": "terminal", "name": "Open Konsole", "icon": "terminal", "cmd": ["konsole"]},
         {"id": "uptime", "name": "Show uptime", "icon": "info", "cmd": ["uptime", "-p"], "wait": True},
@@ -897,7 +900,7 @@ class Client:
         mac, iface = default_mac()
         cfg = load_config()
         await self._send({"t": "ok", "name": socket.gethostname(), "version": VERSION, "mac": mac,
-                          "iface": iface, "session": bool(a.portal.session),
+                          "away": cfg.get("away", ""), "iface": iface, "session": bool(a.portal.session),
                           "commands": [{"id": c["id"], "name": c["name"], "icon": c.get("icon", "")}
                                        for c in cfg.get("commands", [])]})
         a.clients.add(self)
@@ -1240,6 +1243,8 @@ class Agent:
         self.desktop = Desktop(self.g)
         self.clients = set()
         self.fail = {}
+        self.links = []      # phones waiting for Helm Phone, newest last
+        self.relays = {}     # id -> future for the connection the phone opens back
 
     def check_auth(self, nonce, mac):
         for dev in load_config().get("devices", []):
@@ -1250,7 +1255,9 @@ class Agent:
 
     async def ws_handler(self, request):
         from aiohttp import web
-        ws = web.WebSocketResponse(heartbeat=20, max_msg_size=8 * 1024 * 1024)
+        # raw: a phone's standby link or its relayed adb. Rare pings spare its battery, and video doesn't compress.
+        raw = "raw" in request.query
+        ws = web.WebSocketResponse(heartbeat=300 if raw else 20, compress=not raw, max_msg_size=8 * 1024 * 1024)
         await ws.prepare(request)
         peer = request.headers.get("X-Forwarded-For", request.remote or "?").split(",")[0].strip()
         now = time.time()
@@ -1275,12 +1282,75 @@ class Agent:
             await ws.send_json({"t": "denied", "msg": "This phone isn't paired (or was unpaired)"})
             await ws.close()
             return ws
+        if data.get("role") == "link":
+            return await self.serve_link(ws, dev)
+        if data.get("role") == "relay":
+            return await self.serve_relay(ws, str(data.get("id")))
         log.info("%s connected from %s", dev.get("name"), peer)
         try:
             await Client(self, ws, dev).run()
         finally:
             log.info("%s disconnected", dev.get("name"))
         return ws
+
+    # ---- Helm Phone, away from home: adb on this PC -> phone_port -> the phone's connection -> its adbd
+
+    async def serve_link(self, ws, dev):
+        self.links.append(ws)
+        log.info("%s is ready for Helm Phone", dev.get("name"))
+        try:
+            await ws.send_json({"t": "ok"})
+            async for _ in ws:
+                pass
+        finally:
+            self.links.remove(ws)
+        return ws
+
+    async def serve_relay(self, ws, rid):
+        waiting = self.relays.pop(rid, None)
+        if waiting is None or waiting.done():
+            await ws.close()
+            return ws
+        done = asyncio.Event()
+        waiting.set_result((ws, done))
+        await done.wait()
+        return ws
+
+    async def phone_conn(self, reader, writer):
+        """One adb connection from this PC, carried to the phone that connected last."""
+        rid, tasks, done = secrets.token_hex(16), [], None
+        try:
+            if not self.links:
+                return
+            fut = self.relays[rid] = self.aloop.create_future()
+            await self.links[-1].send_json({"t": "relay", "id": rid})
+            ws, done = await asyncio.wait_for(fut, 12)
+            await ws.send_json({"t": "ok"})
+            writer.get_extra_info("socket").setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+            async def to_phone():
+                while chunk := await reader.read(65536):
+                    await ws.send_bytes(chunk)
+
+            async def to_adb():
+                async for msg in ws:
+                    if msg.type.name == "BINARY":
+                        writer.write(msg.data)
+                        await writer.drain()
+
+            tasks = [asyncio.create_task(to_phone()), asyncio.create_task(to_adb())]
+            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            await ws.close()
+        except (asyncio.TimeoutError, OSError, RuntimeError) as e:
+            log.info("Helm Phone couldn't reach the phone: %s", e or "no answer")
+        finally:
+            self.relays.pop(rid, None)
+            for t in tasks:
+                t.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
+            if done:
+                done.set()
+            writer.close()
 
     async def pair_handler(self, request):
         from aiohttp import web
@@ -1313,7 +1383,8 @@ class Agent:
         PAIR_FILE.write_text(json.dumps({"paired": name}))
         mac, _ = default_mac()
         log.info("paired %s", name)
-        return web.json_response({"token": token, "name": socket.gethostname(), "mac": mac})
+        return web.json_response({"token": token, "name": socket.gethostname(), "mac": mac,
+                                  "away": load_config().get("away", "")})
 
     async def index(self, _request):
         from aiohttp import web
@@ -1324,6 +1395,7 @@ class Agent:
         from aiohttp import web
         p = self.portal
         return web.json_response({"version": VERSION, "clients": [c.device.get("name") for c in self.clients],
+                                  "phones_ready": len(self.links),
                                   "session": bool(p.session), "stream": p.stream,
                                   "portal_error": p.last_error, "screen_error": self.screen.error})
 
@@ -1393,6 +1465,11 @@ async def serve():
     runner = web.AppRunner(app)
     await runner.setup()
     await web.TCPSite(runner, cfg.get("bind", "0.0.0.0"), int(cfg.get("port", 8765))).start()
+
+    try:
+        await asyncio.start_server(agent.phone_conn, "127.0.0.1", int(cfg.get("phone_port", 8766)))
+    except OSError as e:  # never let this take the remote itself down
+        log.warning("Helm Phone won't work away from home: %s", e)
 
     local = web.Application()
     local.router.add_get("/status", agent.local_status)
@@ -1558,6 +1635,8 @@ def main():
         print("Permission cleared. Run `helm approve` at the PC to grant it again.")
     elif cmd == "status":
         print(json.dumps(local("GET", "/status"), indent=2))
+    elif cmd == "phone":
+        os.execv(sys.executable, [sys.executable, str(Path(__file__).with_name("helm_phone.py"))])
     elif cmd == "version":
         print(VERSION)
     else:

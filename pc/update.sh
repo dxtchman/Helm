@@ -13,6 +13,7 @@ old=$(python3 ~/.local/share/helm/helm_agent.py version 2>/dev/null || echo "?")
 install -m 755 helm_agent.py ~/.local/share/helm/helm_agent.py
 install -m 644 helm.service ~/.config/systemd/user/helm.service
 ./install-rescue.sh --no-restart-helm
+./install-phone.sh || echo "NOTE: Helm Phone was not updated (see above). The rest of Helm was."
 if ! cmp -s helm-killswitch /usr/local/libexec/helm-killswitch \
    || ! cmp -s helm-killswitch.service /etc/systemd/system/helm-killswitch.service; then
   if [[ -t 0 ]]; then

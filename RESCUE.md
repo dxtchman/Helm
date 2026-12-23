@@ -11,7 +11,7 @@ on any of those:
 - **A watchdog** checks every 2 minutes. If Helm is down or not answering, it
   restarts Helm. It starts Claude RC if it's stopped and restarts it if it's stuck
   (at most once every 30 minutes, and never while extra sessions are open). It
-  also starts the va-server tunnel again if it stopped.
+  also starts the VPS tunnel again if it stopped.
 - The out-of-memory killer and systemd-oomd pick other programs before Helm,
   Claude RC and the watchdog.
 
@@ -52,8 +52,8 @@ for example, are in `~/.claude/projects/-home-admin-afterglow/`.
      is online, start a session and ask Claude to run
      `systemctl --user restart helm`.
 2. **Neither Helm nor the Claude app's PC environment answer for 5 minutes.**
-   Then the PC is frozen, off, or offline. To check from va-server, run
-   `ssh va-server`, then `curl -s 127.0.0.1:18765`. If that prints `Helm ... is
+   Then the PC is frozen, off, or offline. To check from the VPS, run
+   `ssh bwf-vps`, then `curl -s 127.0.0.1:18765`. If that prints `Helm ... is
    running`, the PC and the tunnel are fine and the problem is on the phone's
    side. If nothing comes back, the PC or its internet is down. Then someone at
    home has to restart it (hold the power button 5 seconds, then press it once).
@@ -76,7 +76,7 @@ The settings live in `~/.config/helm/claude-rc.env`, one `KEY=value` per line:
 | Setting | What it does |
 |---|---|
 | `RC_DIR` | The folder Claude RC serves (default `~/Helm`). It must be a folder Claude already trusts. After changing it, tap **Claude RC: restart**. |
-| `KEEP_UNITS` | Other services the watchdog starts again if they stop (here: `jellyfin-tunnel.service`). |
+| `KEEP_UNITS` | Other services the watchdog starts again if they stop (here: `jellyfin-tunnel-vps.service`). |
 | `RC_NAME` | The name of the ready session (default `fedora rescue`). |
 | `RC_ARGS` | Extra `claude remote-control` options, for example `--permission-mode acceptEdits`. |
 
@@ -96,7 +96,7 @@ The settings live in `~/.config/helm/claude-rc.env`, one `KEY=value` per line:
 - A user service can't lower its out-of-memory score below 100; other programs
   are at 200, ComfyUI at 1000. If memory runs out so badly that the kernel kills
   the user session itself, nothing survives: the PC needs a restart.
-- Away from home, everything goes through the tunnel to va-server and the PC's
+- Away from home, everything goes through the tunnel to the VPS and the PC's
   internet connection. **Wake** works only on home Wi-Fi.
 - If Claude RC ever says it needs a login, run `claude` at the PC and then
   `/login`.

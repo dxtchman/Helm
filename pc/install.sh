@@ -28,6 +28,9 @@ echo "==> Setting up the killswitch (wipe keys + power off, from the phone)"
 echo "==> Setting up the rescue path (Claude RC + watchdog, see RESCUE.md)"
 ./install-rescue.sh --no-restart-helm
 
+echo "==> Installing Helm Phone (your phone in a window)"
+./install-phone.sh
+
 if systemctl is-active --quiet firewalld; then
   echo "==> Opening port 8765 in the firewall"
   sudo firewall-cmd --permanent --add-port=8765/tcp >/dev/null

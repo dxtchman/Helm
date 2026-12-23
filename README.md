@@ -60,9 +60,34 @@ server {
 
 Replace `10.0.0.2` with whatever address your Jellyfin block uses to reach home. If the tunnel ends at a different machine than this PC, forward from there to the PC's LAN address on port 8765.
 
-Then in the app, set **Away address** to `https://helm.yourdomain.com`. The app tries the home address first and switches to the away address when home isn't reachable.
+Then in the app, set **Away address** to `https://helm.yourdomain.com`, or put it in `~/.config/helm/config.json` as `"away"` and every phone picks it up by itself. The app tries the home address first and switches to the away address when home isn't reachable.
 
 **Always use HTTPS for the away address.** Logins are protected either way (a challenge-response, so your key is never sent), but your keystrokes and screen are only encrypted over HTTPS.
+
+## Your phone on the PC
+
+**Helm Phone** shows your phone in a window on the PC, with mouse, keyboard, sound and copy/paste. Open it from the app menu, or run `helm phone`.
+
+**First time only:** the window shows a QR code and the three steps to scan it with. When it connects, click **Allow** so it can reconnect by itself from then on.
+
+After that, just open it. The phone can stay locked and in another room, as long as it's on the same Wi-Fi (or see *Away from home* below). Its own screen stays dark meanwhile, and it locks again when you close the window. The window takes the phone's shape, also when you fold or unfold it.
+
+| | |
+|---|---|
+| Click, drag | Touch, swipe |
+| Wheel or touchpad | Scroll |
+| Right click or Esc | Back |
+| Middle click or Ctrl+1 | Home |
+| Ctrl+2, Ctrl+3 | Recent apps, notifications |
+| Ctrl+drag | Pinch |
+| Ctrl+C, Ctrl+V | Copy and paste between phone and PC |
+| Drop a file on it | Copies it to Download (an `.apk` is installed) |
+
+How it works: [scrcpy](https://github.com/Genymobile/scrcpy)'s phone part, over Android's encrypted wireless debugging. Android turns that off whenever the phone leaves Wi-Fi or restarts. The Helm app turns it back on, but only when your PC answers on the same Wi-Fi. You can stop that in the app: Settings → **Let my PC open this phone**. Only computers you paired can connect.
+
+**Away from home:** set `"away": "https://helm.yourdomain.com"` in `~/.config/helm/config.json` (the address from [step 3](#3-use-it-away-from-home-through-your-vps)). Helm Phone then offers to work away from home too. The Helm app keeps one small connection to the PC through your VPS, and the mirroring goes through that, also on mobile data, with a slightly less sharp picture. It leaves Android's debugging port (5555) open on the phone, on whatever network it's on. Only computers the phone trusts can use it, but on a public Wi-Fi someone else could make the phone ask whether to trust them: always say no. Turn it off from the window's ••• menu. After the phone restarts, it works away again once it has been opened from the PC at home.
+
+Some apps, such as banking apps, hide their screen from any kind of sharing and show up black.
 
 ## Widgets
 
@@ -110,6 +135,7 @@ If Claude Code crashes, gets killed when memory runs out, the desktop app quits,
 | `helm revoke NAME` | Unpair a phone |
 | `helm approve` | Show the KDE permission prompt again |
 | `helm reset-permission` | Forget the saved permission |
+| `helm phone` | Open your phone in a window |
 | `helm status` | Show the service status |
 | `/usr/local/libexec/helm-killswitch --dry-run` | Show what the killswitch would close (changes nothing) |
 | `~/.local/share/helm/helm-rescue status` | Show Claude RC, Helm, the tunnel and the watchdog ([RESCUE.md](RESCUE.md)) |
