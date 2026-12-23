@@ -292,7 +292,7 @@ class Session:
             self.port = int(out.split()[-1])
             quality = (["video_bit_rate=4000000", "max_size=1440", "max_fps=30", "audio_bit_rate=64000"] if self.away
                        else ["video_bit_rate=16000000", "max_size=1920", "max_fps=60"])
-            opts = [f"scid={scid}", "log_level=info", "tunnel_forward=true", *quality, "keep_active=true",
+            opts = [f"scid={scid}", f"log_level={'verbose' if os.environ.get('HELM_DEBUG') else 'info'}", "tunnel_forward=true", *quality, "keep_active=true",
                     f"power_off_on_close={str(dark).lower()}"]
             self.proc = subprocess.Popen(
                 [self.adb.exe, "-s", self.serial, "shell", f"CLASSPATH={REMOTE_SERVER}", "app_process", "/",
