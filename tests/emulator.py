@@ -169,8 +169,12 @@ def awake():
 
 def typing(where):
     awake()
-    adb("shell", "am", "start", "-n", "com.andy.helm/.MainActivity", "--ei", "tab", "5")
+    adb("shell", "am", "start", "-n", "com.andy.helm/.MainActivity", "--ei", "tab", "0")
     spin(3)
+    gear = center(dump(), 'content-desc="Settings"')
+    if gear:
+        tap(*gear)
+        spin(1.5)
     ui = dump()
     box = center(ui, 'class="android.widget.EditText"')
     if not box:
