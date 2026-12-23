@@ -118,13 +118,20 @@ def key(k, text="", mods=Qt.NoModifier):
 
 
 def dump():
-    return adb("exec-out", "uiautomator", "dump", "/dev/tty")
+    ui = ""
+    for _ in range(5):  # it gives up when the screen is busy
+        ui = adb("exec-out", "uiautomator", "dump", "/dev/tty")
+        if "<hierarchy" in ui:
+            break
+        spin(1)
+    (out / "ui.xml").write_text(ui)
+    return ui
 
 
 def size():
     """Pixels of the active screen, as apps see it now."""
-    m = re.search(r'bounds="\[0,0\]\[(\d+),(\d+)\]"', dump())
-    return int(m.group(1)), int(m.group(2))
+    m = re.findall(r"cur=(\d+)x(\d+)", adb("shell", "dumpsys", "window", "displays"))
+    return int(m[0][0]), int(m[0][1])
 
 
 def allow(kind):
@@ -173,7 +180,9 @@ wait(lambda: "WRITE_SECURE_SETTINGS: granted=true" in adb("shell", "dumpsys", "p
      "permission granted", 20, .5)
 allow("away")
 wait(lambda: "com.andy.helm" in adb("shell", "cmd", "deviceidle", "whitelist"), "battery exemption", 20, .5)
-wait(lambda: win.img is not None and win.link.armed, "still (or again) connected", 40)
+wait(lambda: adb("shell", "getprop", "service.adb.tcp.port") == "5555", "phone's port is open", 30, .5)
+spin(5)  # opening it restarts adb on the phone, and with that the session
+wait(lambda: win.session and win.img is not None, "connected again after that", 40)
 adb("shell", "am", "start", "-n", "com.andy.helm/.MainActivity")
 wait(lambda: status().get("phones_ready") == 1, "Helm app keeps a link to the PC, at the address the PC gave it", 60, .5)
 
