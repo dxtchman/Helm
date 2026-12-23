@@ -150,14 +150,31 @@ def hp_agent(path):
     return helm_agent.local("GET", path)
 
 
+def center(ui, pattern):
+    m = re.search(pattern + r'[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui)
+    if not m:
+        return None
+    x1, y1, x2, y2 = map(int, m.groups())
+    w, h = size()
+    return (x1 + x2) / 2 / w, (y1 + y2) / 2 / h
+
+
+def awake():
+    adb("shell", "input", "keyevent", "WAKEUP")
+    adb("shell", "wm", "dismiss-keyguard")
+    spin(1)
+
+
 def typing(where):
+    awake()
     adb("shell", "am", "start", "-n", "com.andy.helm/.MainActivity", "--ei", "tab", "5")
     spin(3)
     ui = dump()
-    w, h = size()
-    box = re.search(r'class="android.widget.EditText"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"', ui)
-    x1, y1, x2, y2 = map(int, box.groups())
-    tap((x1 + x2) / 2 / w, (y1 + y2) / 2 / h)
+    box = center(ui, 'class="android.widget.EditText"')
+    if not box:
+        shot(f"{where}-no-field")
+        raise SystemExit(f"FAIL no text field on screen: {ui[:1500]}")
+    tap(*box)
     spin(1)
     key(Qt.Key_A, "\x01", Qt.ControlModifier)
     for c in "hello 42":
@@ -186,6 +203,17 @@ wait(lambda: win.session and win.img is not None, "connected again after that", 
 adb("shell", "am", "start", "-n", "com.andy.helm/.MainActivity")
 wait(lambda: status().get("phones_ready") == 1, "Helm app keeps a link to the PC, at the address the PC gave it", 60, .5)
 
+wifi = lambda: adb("shell", "settings", "get", "global", "adb_wifi_enabled")  # noqa: E731
+awake()
+spin(5)
+ui = dump()
+if "Allow wireless debugging" in ui:
+    print("ok   Helm turned wireless debugging on and Android asks about this Wi-Fi")
+    tap(*center(ui, 'class="android.widget.CheckBox"'))
+    spin(.5)
+    tap(*center(ui, 'text="Allow"'))
+wait(lambda: wifi() == "1", "wireless debugging is on", 15, .5)
+
 if mode == "home":
     typing("cover")
     shot("cover")
@@ -202,23 +230,22 @@ if mode == "home":
     key(Qt.Key_1, "1", Qt.ControlModifier)
     wait(lambda: "com.andy.helm" not in re.search(r"mCurrentFocus=.*", adb("shell", "dumpsys", "window")).group(0),
          "Ctrl+1 goes Home", 20, .5)
+    start = ("shell", "am", "start", "-n", "com.andy.helm/.MainActivity")
+    awake()
+    adb(*start)  # notices that the question was answered with Allow
+    spin(4)
+    key(Qt.Key_1, "1", Qt.ControlModifier)
+    spin(1)
     adb("shell", "settings", "put", "global", "adb_wifi_enabled", "0")
-    adb("shell", "input", "keyevent", "WAKEUP")
-    adb("shell", "am", "start", "-n", "com.andy.helm/.MainActivity")
-    spin(8)
-    ui = dump()
-    on = adb("shell", "settings", "get", "global", "adb_wifi_enabled")
-    asks = "wireless debugging" in ui.lower()
-    print(f"     wireless debugging after opening Helm: {on}, Android asks about this Wi-Fi: {asks}")
-    shot("wireless")
-    if not (on == "1" or asks):
-        raise SystemExit("FAIL Helm didn't try to turn wireless debugging on")
-    print("ok   Helm turns wireless debugging on")
+    spin(3)
+    adb(*start)
+    wait(lambda: wifi() == "1", "opening Helm turns it on again without asking", 30, .5)
+    wait(lambda: win.session and win.img, "still mirroring", 40)
     win.close()
     win.link.thread.join(8)
     time.sleep(2)
-    awake = re.search(r"mWakefulness=(\w+)", adb("shell", "dumpsys", "power")).group(1)
-    assert awake != "Awake", awake
+    state = re.search(r"mWakefulness=(\w+)", adb("shell", "dumpsys", "power")).group(1)
+    assert state != "Awake", state
     print("ok   closing the window puts the phone to sleep")
 else:
     hidden.touch()

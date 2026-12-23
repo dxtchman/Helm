@@ -103,7 +103,12 @@ object Prefs {
     fun saveKeepAwake(v: Boolean) { keepAwake = v; sp.edit().putBoolean("keepAwake", v).apply() }
     fun saveQuality(v: Int) { quality = v; sp.edit().putInt("quality", v).apply() }
     fun saveTouchMode(v: Boolean) { touchMode = v; sp.edit().putBoolean("touchMode", v).apply() }
-    fun saveMirror(v: Boolean) { mirror = v; sp.edit().putBoolean("mirror", v).apply() }
+    /** When Android last asked whether to trust this Wi-Fi for wireless debugging (0: it didn't need to). */
+    var wifiAsked: Long
+        get() = sp.getLong("wifiAsked", 0)
+        set(v) = sp.edit().putLong("wifiAsked", v).apply()
+
+    fun saveMirror(v: Boolean) { mirror = v; wifiAsked = 0; sp.edit().putBoolean("mirror", v).apply() }
     fun saveMirrorAway(v: Boolean) { mirrorAway = v; sp.edit().putBoolean("mirrorAway", v).apply() }
     fun saveScreenPad(v: Boolean) { screenPad = v; sp.edit().putBoolean("screenPad", v).apply() }
 }

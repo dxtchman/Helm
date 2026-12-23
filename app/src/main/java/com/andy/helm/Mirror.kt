@@ -72,9 +72,14 @@ object Mirror {
         PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0))
 
     /** Turns wireless debugging on if it's off and the PC is on this Wi-Fi. Uses the network: not for the main thread. */
+    @Synchronized
     fun check(ctx: Context) {
         if (!permitted(ctx) || !Prefs.mirror || Prefs.home.isBlank()) return
-        if (Settings.Global.getInt(ctx.contentResolver, WIRELESS_DEBUGGING, 0) == 1) return
+        if (Settings.Global.getInt(ctx.contentResolver, WIRELESS_DEBUGGING, 0) == 1) {
+            Prefs.wifiAsked = 0 // it was allowed, so next time there's no question to repeat
+            return
+        }
+        if (System.currentTimeMillis() - Prefs.wifiAsked in 0 until 12 * 3_600_000L) return
         val cm = ctx.getSystemService(ConnectivityManager::class.java)
         @Suppress("DEPRECATION")
         val wifi = cm.allNetworks.firstOrNull {
@@ -93,7 +98,11 @@ object Mirror {
                 c.disconnect()
             }
         }.getOrDefault(false)
-        if (home) runCatching { Settings.Global.putInt(ctx.contentResolver, WIRELESS_DEBUGGING, 1) }
+        if (!home || runCatching { Settings.Global.putInt(ctx.contentResolver, WIRELESS_DEBUGGING, 1) }.isFailure) return
+        // On a Wi-Fi that isn't trusted yet, Android switches it off again and asks. Don't keep asking after a "no".
+        Thread.sleep(1500)
+        val on = Settings.Global.getInt(ctx.contentResolver, WIRELESS_DEBUGGING, 0) == 1
+        Prefs.wifiAsked = if (on) 0 else System.currentTimeMillis()
     }
 }
 
