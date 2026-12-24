@@ -305,15 +305,26 @@ fun ScreenTab() {
             val room = maxHeight - if (showKeys) KEYS_HEIGHT else 0.dp
             // With the phone keyboard up there may be no height left for a useful trackpad
             val showPad = room >= 300.dp && (hinge == null || room - hinge >= 120.dp)
+            // Half for the picture, half for the controls (less if the picture is narrower than that)
             val picture = when {
                 !showPad -> room
                 hinge != null -> hinge
-                else -> minOf(maxWidth / aspect, room * 0.62f)
+                else -> minOf(maxWidth / aspect, room * 0.5f)
             }
+            // Upright and unfolded: laptop style, icons under the picture, a full-width trackpad and
+            // the buttons below it. Sideways: the trackpad with icons and buttons beside it.
+            val upright = maxHeight > maxWidth
             Column(Modifier.fillMaxSize()) {
                 ScreenArea(Modifier.fillMaxWidth().height(picture), overlay = false)
                 if (showKeys) KeyInput(Modifier.height(KEYS_HEIGHT).padding(horizontal = 12.dp), autoFocus = true)
-                if (showPad) Row(
+                if (showPad && upright && hinge == null) Column(
+                    Modifier.weight(1f).fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Toolbar(Modifier.fillMaxWidth().padding(top = 4.dp), Muted, wrap = true)
+                    Touchpad(Modifier.weight(1f).fillMaxWidth(), compact = true)
+                    MouseButtons(Modifier.fillMaxWidth().height(64.dp))
+                } else if (showPad) Row(
                     Modifier.weight(1f).fillMaxWidth().padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
