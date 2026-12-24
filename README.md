@@ -183,6 +183,7 @@ script's comments), which keeps the output alive while the monitor is off.
 ## Troubleshooting
 
 - **Mouse/screen don't work:** be at the PC and run `helm approve`, then click Allow in the KDE prompt. If KDE keeps asking every time, run `helm reset-permission` then `helm approve`, and make sure to tick the remember/restore option.
+- **The app can't connect away from home:** check Helm → Settings → **Away address** (for example `https://helm.yourdomain.com`). The phone fills it in by itself the first time it connects at home, so a phone that was paired by an older build and has only been away since may not have it yet. Type it in, or connect at home once.
 - **The app can't connect at home:** check that `http://PC-IP:8765` opens in your phone's browser and shows "Helm is running".
 - **Typing emoji or unusual characters:** they may not come through. Use Phone → PC clipboard instead.
 - **Wrong symbols when typing (for example `$` comes out as `4`):** Helm types by key position on a US keyboard. If your PC uses another layout, add `"keyboard": "symbols"` to `~/.config/helm/config.json`.
