@@ -12,6 +12,10 @@ import androidx.compose.runtime.setValue
 object Prefs {
     private lateinit var sp: SharedPreferences
 
+    /** The application context, for system services that don't need an activity. */
+    lateinit var app: Context
+        private set
+
     var home by mutableStateOf("")
         private set
     var away by mutableStateOf("")
@@ -44,6 +48,7 @@ object Prefs {
         private set
 
     fun init(ctx: Context) {
+        app = ctx.applicationContext
         sp = ctx.getSharedPreferences("helm", Context.MODE_PRIVATE)
         home = sp.getString("home", "")!!
         away = sp.getString("away", "")!!

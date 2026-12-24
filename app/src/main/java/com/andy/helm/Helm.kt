@@ -1,6 +1,8 @@
 package com.andy.helm
 
 import android.graphics.BitmapFactory
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.util.Base64
 import androidx.compose.ui.graphics.ImageBitmap
@@ -103,7 +105,10 @@ object Helm {
         loop = scope.launch {
             var backoff = 1000L
             while (isActive) {
+                // Off Wi-Fi the home address can't answer, so go through the VPS first instead of waiting on it
+                val local = onLocalNetwork()
                 val urls = listOf("Home" to Prefs.home, "Away" to Prefs.away).filter { it.second.isNotBlank() }
+                    .let { if (local) it else it.reversed() }
                 if (urls.isEmpty()) {
                     state.value = ConnState(Status.Unpaired, "Add your PC's address in Settings")
                     return@launch
@@ -121,12 +126,25 @@ object Helm {
                     return@launch
                 }
                 if (connected) backoff = 1000L
-                state.value = ConnState(Status.Offline, "Can't reach your PC. Retrying…")
+                state.value = ConnState(Status.Offline, when {
+                    Prefs.away.isBlank() && !local ->
+                        "You're off your home Wi-Fi and Helm has no away address. Add it in Settings (or connect at home once)."
+                    Prefs.away.isBlank() -> "Can't reach your PC at home. Retrying…"
+                    else -> "Can't reach your PC. Retrying…"
+                })
                 delay(backoff)
                 backoff = (backoff * 2).coerceAtMost(10_000L)
             }
         }
     }
+
+    /** On Wi-Fi, Ethernet or a VPN, where the home address may answer. */
+    private fun onLocalNetwork(): Boolean = runCatching {
+        val cm = Prefs.app.getSystemService(ConnectivityManager::class.java)
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return@runCatching false
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) || caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) ||
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+    }.getOrDefault(true)
 
     fun disconnect() {
         loop?.cancel()
